@@ -3,7 +3,7 @@ import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
-import { VIDEOS_DISK } from '@src/persistence/storage/storage.config.js';
+import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import fs from 'fs';
 import request from 'supertest';
 
@@ -23,7 +23,7 @@ describe('TrackController (e2e)', () => {
       imports: [AppModule],
     })
       .overrideProvider(STORAGE_MODULE_OPTIONS)
-      .useValue({ default: VIDEOS_DISK, disks: { [VIDEOS_DISK]: disk } })
+      .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
       .compile();
 
     app = module.createNestApplication();

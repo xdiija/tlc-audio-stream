@@ -1,6 +1,6 @@
 import type { MulterModuleOptions } from '@nestjs/platform-express';
 import { uploadToDisk } from '@nestjs/storage';
-import { VIDEOS_DISK } from '@src/persistence/storage/storage.config.js';
+import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import { randomUUID } from 'crypto';
 
 export const AUDIO_CONTENT_TYPE = 'audio/mpeg';
@@ -25,7 +25,7 @@ export function detectMp3(bytes: Buffer): string | undefined {
 /** Multer options for `FileFieldsInterceptor`: each file streams straight into MinIO. */
 export const audioUploadOptions: MulterModuleOptions = {
   storage: uploadToDisk({
-    disk: VIDEOS_DISK,
+    disk: MEDIA_DISK,
     // Checked against the file's bytes (not the client's claim) before anything is stored.
     contentTypes: [AUDIO_CONTENT_TYPE, COVER_CONTENT_TYPE],
     detectContentType: detectMp3,

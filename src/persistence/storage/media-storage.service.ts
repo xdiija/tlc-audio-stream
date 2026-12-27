@@ -2,38 +2,38 @@ import { Injectable, StreamableFile } from '@nestjs/common';
 import { InjectDisk, serveFile, StorageDisk } from '@nestjs/storage';
 import type { Request, Response } from 'express';
 import type { Readable } from 'stream';
-import { VIDEOS_DISK } from './storage.config.js';
+import { MEDIA_DISK } from './storage.config.js';
 
-/** Access to the files (videos and thumbnails) kept in MinIO. */
+/** Access to the files (audio and covers) kept in MinIO. */
 @Injectable()
 export class MediaStorageService {
   constructor(
-    @InjectDisk(VIDEOS_DISK) private readonly videosDisk: StorageDisk,
+    @InjectDisk(MEDIA_DISK) private readonly mediaDisk: StorageDisk,
   ) {}
 
   /** Removes files from the bucket. Keys that don't exist are ignored. */
   async delete(keys: string[]): Promise<void> {
     if (keys.length > 0) {
-      await this.videosDisk.delete(keys);
+      await this.mediaDisk.delete(keys);
     }
   }
 
   /** The file's body, to read on the server. Read it to the end or destroy it. */
   async open(key: string): Promise<Readable> {
-    const download = await this.videosDisk.get(key);
+    const download = await this.mediaDisk.get(key);
     return download.body;
   }
 
   /**
    * Streams a file as the HTTP response. A `Range` request gets 206 Partial Content (what
-   * lets a <video> element seek); a missing file is a 404.
+   * lets an <audio> element seek); a missing file is a 404.
    */
   async stream(
     key: string,
     req: Request,
     res: Response,
   ): Promise<StreamableFile | undefined> {
-    return serveFile(this.videosDisk, key, {
+    return serveFile(this.mediaDisk, key, {
       req,
       res,
       disposition: 'inline',
