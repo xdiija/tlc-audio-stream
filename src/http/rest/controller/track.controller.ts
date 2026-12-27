@@ -47,8 +47,9 @@ export class TrackController {
   @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
   async uploadTrack(
     @Body() body: { title?: unknown; artist?: unknown },
+    // Undefined when the request is not multipart: that is a request without audio.
     @UploadedFiles()
-    files: { audio?: StoredUpload[]; cover?: StoredUpload[] },
+    files: { audio?: StoredUpload[]; cover?: StoredUpload[] } = {},
   ): Promise<TrackResponseDto> {
     const audioFile = files.audio?.[0];
     const coverFile = files.cover?.[0];

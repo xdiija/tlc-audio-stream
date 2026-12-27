@@ -402,5 +402,30 @@ describe('TrackController (e2e)', () => {
       expect(await prismaService.track.count()).toBe(0);
       expect(disk.keys()).toEqual([]);
     });
+
+    it.each([
+      ['a JSON body', 'application/json', '{"title":"a","artist":"b"}'],
+      [
+        'a urlencoded body',
+        'application/x-www-form-urlencoded',
+        'title=a&artist=b',
+      ],
+    ])(
+      'TRK-05 rejects %s without audio with 400',
+      async (_name, contentType, payload) => {
+        await request(app.getHttpServer())
+          .post('/tracks')
+          .set('Content-Type', contentType)
+          .send(payload)
+          .expect(HttpStatus.BAD_REQUEST)
+          .expect({
+            message: 'The audio file is required.',
+            error: 'Bad Request',
+            statusCode: 400,
+          });
+
+        expect(await prismaService.track.count()).toBe(0);
+      },
+    );
   });
 });
