@@ -224,5 +224,69 @@ describe('TrackController (e2e)', () => {
       expect(await prismaService.track.count()).toBe(0);
       expect(disk.keys()).toEqual([]);
     });
+
+    it.each([
+      ['without a title', { artist: 'Nobody' }],
+      ['with a blank title', { title: '   ', artist: 'Nobody' }],
+      ['without an artist', { title: 'Silence' }],
+      ['with an empty artist', { title: 'Silence', artist: '' }],
+    ])(
+      'TRK-06 rejects an upload %s with 400 and deletes the files',
+      async (_name, fields: { title?: string; artist?: string }) => {
+        const req = request(app.getHttpServer())
+          .post('/tracks')
+          .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+          .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' });
+        if (fields.title !== undefined) req.field('title', fields.title);
+        if (fields.artist !== undefined) req.field('artist', fields.artist);
+
+        await req.expect(HttpStatus.BAD_REQUEST).expect({
+          message: 'title and artist are required.',
+          error: 'Bad Request',
+          statusCode: 400,
+        });
+
+        expect(await prismaService.track.count()).toBe(0);
+        expect(disk.keys()).toEqual([]);
+      },
+    );
+
+    it('TRK-16 rejects a title sent twice with 400 and deletes the files', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
+        .field('title', 'One')
+        .field('title', 'Two')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect({
+          message:
+            'title and artist must be single strings of at most 200 characters.',
+          error: 'Bad Request',
+          statusCode: 400,
+        });
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-16 rejects an artist longer than 200 characters with 400 and deletes the files', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .field('title', 'Silence')
+        .field('artist', 'b'.repeat(201))
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect({
+          message:
+            'title and artist must be single strings of at most 200 characters.',
+          error: 'Bad Request',
+          statusCode: 400,
+        });
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
   });
 });

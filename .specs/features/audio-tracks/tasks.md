@@ -16,7 +16,7 @@
   Where: migration `drop_video` (drops `Content`, `Movie`, `TvShow`, `episode`, `Video`, `Thumbnail`, `Content_type_enum`); deletes `ContentController`, `ContentManagementService`, `ContentRepository`, `VideoRepository`, the Content/Movie/Video/Thumbnail entities, `video-upload.options.ts`; `VIDEOS_DISK` → `MEDIA_DISK`. `src/__test__/video-removed.e2e-spec.ts`. The commit body lists each deleted test file with `Test deleted: <path> - the video domain is removed (MIG-01, MIG-02)`
 - [x] **S4** Optional cover and type gates - TRK-03, TRK-05, TRK-07, TRK-08, TRK-14
   Where: `audio-upload.options.spec.ts` (`detectMp3`), `src/http/rest/filter/upload-error.filter.ts`, `track.controller.ts`, `track-upload.e2e-spec.ts`
-- [ ] **S5** Title and artist rules - TRK-06, TRK-16
+- [x] **S5** Title and artist rules - TRK-06, TRK-16
   Where: `track.entity.spec.ts`, `track-upload.e2e-spec.ts`
 - [ ] **S6** Size limits and failure clean-up - TRK-09, TRK-10, TRK-11, TRK-12
   Where: `audio-upload.options.ts` (`limits.fileSize`), `track.controller.ts` (cover size, delete wrapped and logged), `track.controller.spec.ts` (TRK-12 with a failing `createTrack`), `test/fixtures/no-duration.mp3` (an `ID3` header followed by junk), `track-upload.e2e-spec.ts`

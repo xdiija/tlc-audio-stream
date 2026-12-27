@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
+import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { TrackResponseDto } from '@src/http/rest/dto/response/track-response.dto.js';
 import { UploadErrorFilter } from '@src/http/rest/filter/upload-error.filter.js';
@@ -39,7 +40,7 @@ export class TrackController {
   )
   @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
   async uploadTrack(
-    @Body() body: { title: string; artist: string },
+    @Body() body: { title?: unknown; artist?: unknown },
     @UploadedFiles()
     files: { audio?: StoredUpload[]; cover?: StoredUpload[] },
   ): Promise<TrackResponseDto> {
@@ -90,6 +91,10 @@ export class TrackController {
     } catch (error) {
       // The files are already in the bucket at this point; don't leave orphans behind.
       await this.mediaStorageService.delete(storedKeys);
+      // The core speaks in domain exceptions; translate them to HTTP here.
+      if (error instanceof InvalidTrackException) {
+        throw new BadRequestException(error.message);
+      }
       throw error;
     }
   }

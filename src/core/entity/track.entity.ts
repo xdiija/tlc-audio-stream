@@ -4,6 +4,7 @@ import {
   type BaseEntityProps,
 } from '@src/core/entity/base.entity.js';
 import { CoverEntity } from '@src/core/entity/cover.entity.js';
+import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
 import { randomUUID } from 'crypto';
 
 export interface TrackEntityProps extends BaseEntityProps {
@@ -13,7 +14,18 @@ export interface TrackEntityProps extends BaseEntityProps {
   cover?: CoverEntity;
 }
 
+export type NewTrackEntity = Omit<
+  TrackEntityProps,
+  'id' | 'createdAt' | 'updatedAt' | 'title' | 'artist'
+> & {
+  /** Checked here: whatever the client sent. */
+  title: unknown;
+  artist: unknown;
+};
+
 export class TrackEntity extends BaseEntity {
+  static readonly MAX_TEXT_LENGTH = 200;
+
   private title: TrackEntityProps['title'];
   private artist: TrackEntityProps['artist'];
   private audio: TrackEntityProps['audio'];
@@ -27,14 +39,12 @@ export class TrackEntity extends BaseEntity {
     this.cover = data.cover;
   }
 
-  static createNew(
-    data: Omit<TrackEntityProps, 'id' | 'createdAt' | 'updatedAt'>,
-    id = randomUUID(),
-  ): TrackEntity {
+  /** Throws `InvalidTrackException` unless title and artist are non-blank strings of at most 200 characters. */
+  static createNew(data: NewTrackEntity, id = randomUUID()): TrackEntity {
     return new TrackEntity({
       id,
-      title: data.title,
-      artist: data.artist,
+      title: TrackEntity.checkText(data.title),
+      artist: TrackEntity.checkText(data.artist),
       audio: data.audio,
       cover: data.cover,
       createdAt: new Date(),
@@ -52,6 +62,27 @@ export class TrackEntity extends BaseEntity {
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
     });
+  }
+
+  private static checkText(value: unknown): string {
+    if (value === undefined || value === null) {
+      throw new InvalidTrackException('title and artist are required.');
+    }
+    if (typeof value !== 'string') {
+      throw new InvalidTrackException(
+        `title and artist must be single strings of at most ${TrackEntity.MAX_TEXT_LENGTH} characters.`,
+      );
+    }
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      throw new InvalidTrackException('title and artist are required.');
+    }
+    if (trimmed.length > TrackEntity.MAX_TEXT_LENGTH) {
+      throw new InvalidTrackException(
+        `title and artist must be single strings of at most ${TrackEntity.MAX_TEXT_LENGTH} characters.`,
+      );
+    }
+    return trimmed;
   }
 
   serialize() {

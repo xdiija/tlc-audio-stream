@@ -7,8 +7,9 @@ import { TrackRepository } from '@src/persistence/repository/track.repository.js
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
 
 export interface CreateTrackData {
-  title: string;
-  artist: string;
+  /** As the client sent them; `TrackEntity` checks them. */
+  title: unknown;
+  artist: unknown;
   /** Storage key of the uploaded MP3. */
   audioKey: string;
   audioBytes: number;
