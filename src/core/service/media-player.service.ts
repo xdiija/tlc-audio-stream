@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { VideoNotFoundException } from '@src/core/exception/video-not-found.exception.js';
-import { VideoRepository } from '@src/persistence/repository/video.repository.js';
+import { AudioNotFoundException } from '@src/core/exception/audio-not-found.exception.js';
+import { AudioRepository } from '@src/persistence/repository/audio.repository.js';
 
 @Injectable()
 export class MediaPlayerService {
-  constructor(private readonly videoRepository: VideoRepository) {}
+  constructor(private readonly audioRepository: AudioRepository) {}
 
-  /** The storage key of the video to stream. */
-  async prepareStreaming(videoId: string): Promise<string> {
-    const video = await this.videoRepository.findById(videoId);
-    if (!video) {
-      throw new VideoNotFoundException(`video with id ${videoId} not found`);
+  /** The storage key of the audio to stream. */
+  async prepareStreaming(audioId: string): Promise<string> {
+    const audio = await this.audioRepository.findById(audioId);
+    if (!audio) {
+      throw new AudioNotFoundException(`audio with id ${audioId} not found`);
     }
-    return video.getUrl();
+    return audio.getUrl();
   }
 }

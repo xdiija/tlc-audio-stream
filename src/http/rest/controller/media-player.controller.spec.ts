@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { VideoNotFoundException } from '@src/core/exception/video-not-found.exception.js';
+import { AudioNotFoundException } from '@src/core/exception/audio-not-found.exception.js';
 import { MediaPlayerService } from '@src/core/service/media-player.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 import type { Request, Response } from 'express';
@@ -27,27 +27,27 @@ describe('MediaPlayerController', () => {
     controller = module.get(MediaPlayerController);
   });
 
-  it('streams the video stored under its url', async () => {
-    mediaPlayerService.prepareStreaming.mockResolvedValue('videos/a.mp4');
+  it('PLAY-01 streams the audio stored under its url', async () => {
+    mediaPlayerService.prepareStreaming.mockResolvedValue('audio/a.mp3');
 
-    await controller.streamVideo('1', req, res);
+    await controller.streamAudio('1', req, res);
 
     expect(mediaStorageService.stream).toHaveBeenCalledWith(
-      'videos/a.mp4',
+      'audio/a.mp3',
       req,
       res,
     );
   });
 
-  it('throws 404 when the video does not exist', async () => {
+  it('PLAY-03 throws 404 when the audio does not exist', async () => {
     mediaPlayerService.prepareStreaming.mockRejectedValue(
-      new VideoNotFoundException('video with id 1 not found'),
+      new AudioNotFoundException('audio with id 1 not found'),
     );
 
-    const result = controller.streamVideo('1', req, res);
+    const result = controller.streamAudio('1', req, res);
 
     await expect(result).rejects.toThrow(NotFoundException);
-    await expect(result).rejects.toThrow('video with id 1 not found');
+    await expect(result).rejects.toThrow('audio with id 1 not found');
     expect(mediaStorageService.stream).not.toHaveBeenCalled();
   });
 
@@ -56,7 +56,7 @@ describe('MediaPlayerController', () => {
       new Error('database down'),
     );
 
-    await expect(controller.streamVideo('1', req, res)).rejects.toThrow(
+    await expect(controller.streamAudio('1', req, res)).rejects.toThrow(
       'database down',
     );
   });

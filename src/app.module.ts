@@ -10,6 +10,7 @@ import { MediaPlayerController } from './http/rest/controller/media-player.contr
 import { TrackController } from './http/rest/controller/track.controller.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
 import { ContentRepository } from './persistence/repository/content.repository.js';
+import { AudioRepository } from './persistence/repository/audio.repository.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
 import { VideoRepository } from './persistence/repository/video.repository.js';
 import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
@@ -44,6 +45,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ContentManagementService,
     MediaPlayerService,
     TrackRepository,
+    AudioRepository,
     AudioMetadataService,
     TrackManagementService,
   ],
