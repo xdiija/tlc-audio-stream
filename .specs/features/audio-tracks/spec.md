@@ -83,7 +83,7 @@ O projeto nasceu como um fakeflix: guarda e transmite vídeos (MP4) com thumbnai
 **Acceptance Criteria**:
 
 1. **TRK-01** WHEN o cliente envia `POST /tracks` multipart com `audio` (MP3 válido), `title`, `artist` e `cover` (JPEG) THEN o sistema SHALL responder `201` com `id`, `title`, `artist`, `duration`, `audio.id`, `audio.url`, `audio.sizeInKb`, `cover.id`, `cover.url`, `createdAt`, `updatedAt`
-2. **TRK-02** WHEN uma faixa é criada THEN o sistema SHALL guardar o áudio na chave `audio/<uuid>.mp3` e a capa na chave `covers/<uuid>.jpg`, e SHALL devolver essas chaves em `audio.url` e `cover.url`
+2. **TRK-02** WHEN uma faixa é criada THEN o sistema SHALL guardar o áudio na chave **audio/<uuid>.mp3** e a capa na chave **covers/<uuid>.jpg**, e SHALL devolver essas chaves em `audio.url` e `cover.url`
 3. **TRK-03** WHEN o cliente envia `POST /tracks` sem o campo `cover` THEN o sistema SHALL responder `201` com `cover: null`
 4. **TRK-04** WHEN uma faixa é criada THEN o sistema SHALL gravar e devolver em `duration` a duração lida do MP3, arredondada com `Math.round` para segundos inteiros (26,12 s → `26`; 26,6 s → `27`)
 5. **TRK-05** IF o campo `audio` não vem THEN o sistema SHALL responder `400` com a mensagem `The audio file is required.`, não criar faixa e apagar do storage a capa enviada
