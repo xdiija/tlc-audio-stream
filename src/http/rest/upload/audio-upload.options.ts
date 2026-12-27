@@ -1,5 +1,6 @@
 import type { MulterModuleOptions } from '@nestjs/platform-express';
 import { uploadToDisk } from '@nestjs/storage';
+import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import { randomUUID } from 'crypto';
 
@@ -46,4 +47,6 @@ export const audioUploadOptions: MulterModuleOptions = {
     key: (file) =>
       `${file.fieldname === 'audio' ? 'audio' : 'covers'}/${randomUUID()}${file.extension}`,
   }),
+  // One limit for every file: the audio's. The cover's smaller limit is checked in the handler.
+  limits: { fileSize: AudioEntity.MAX_AUDIO_BYTES },
 };

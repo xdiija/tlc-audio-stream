@@ -4,6 +4,8 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  Logger,
+  PayloadTooLargeException,
   Post,
   UploadedFiles,
   UseFilters,
@@ -11,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
+import { AudioEntity } from '@src/core/entity/audio.entity.js';
+import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
 import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { TrackResponseDto } from '@src/http/rest/dto/response/track-response.dto.js';
@@ -28,6 +32,8 @@ import { MediaStorageService } from '@src/persistence/storage/media-storage.serv
 @Controller('tracks')
 @UseFilters(UploadErrorFilter)
 export class TrackController {
+  private readonly logger = new Logger(TrackController.name);
+
   constructor(
     private readonly trackManagementService: TrackManagementService,
     private readonly mediaStorageService: MediaStorageService,
@@ -62,6 +68,9 @@ export class TrackController {
       ) {
         throw new BadRequestException(INVALID_FILE_TYPE_MESSAGE);
       }
+      if (coverFile && coverFile.size > AudioEntity.MAX_COVER_BYTES) {
+        throw new PayloadTooLargeException('Cover too large');
+      }
 
       const track = await this.trackManagementService.createTrack({
         title: body.title,
@@ -90,12 +99,27 @@ export class TrackController {
       };
     } catch (error) {
       // The files are already in the bucket at this point; don't leave orphans behind.
-      await this.mediaStorageService.delete(storedKeys);
+      await this.deleteStoredFiles(storedKeys);
       // The core speaks in domain exceptions; translate them to HTTP here.
-      if (error instanceof InvalidTrackException) {
+      if (
+        error instanceof InvalidTrackException ||
+        error instanceof AudioDurationUnreadableException
+      ) {
         throw new BadRequestException(error.message);
       }
       throw error;
+    }
+  }
+
+  /** A failed clean-up is logged with its keys; the request's own error is what the client gets. */
+  private async deleteStoredFiles(keys: string[]): Promise<void> {
+    try {
+      await this.mediaStorageService.delete(keys);
+    } catch (error) {
+      this.logger.error(
+        `Could not delete uploaded files: ${keys.join(', ')}`,
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 }

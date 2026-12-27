@@ -11,6 +11,9 @@ import request from 'supertest';
 const SAMPLE_MP3 = './test/fixtures/sample.mp3';
 const SAMPLE_JPG = './test/fixtures/sample.jpg';
 const NOT_AUDIO = './test/fixtures/not-audio.mp3';
+const NO_DURATION = './test/fixtures/no-duration.mp3';
+const MAX_AUDIO_BYTES = 52_428_800;
+const MAX_COVER_BYTES = 10_485_760;
 const INVALID_FILE_TYPE = {
   message: 'Invalid file type. Only audio/mpeg and image/jpeg are supported.',
   error: 'Bad Request',
@@ -48,6 +51,7 @@ describe('TrackController (e2e)', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     await trackRepository.clear();
     disk.clear();
   });
@@ -284,6 +288,116 @@ describe('TrackController (e2e)', () => {
           error: 'Bad Request',
           statusCode: 400,
         });
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-09 rejects an audio over 50 MB with 413 and stores nothing', async () => {
+      const mp3 = fs.readFileSync(SAMPLE_MP3);
+      const oversized = Buffer.concat([
+        mp3,
+        Buffer.alloc(MAX_AUDIO_BYTES + 1 - mp3.length),
+      ]);
+
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
+        .attach('audio', oversized, {
+          filename: 'big.mp3',
+          contentType: 'audio/mpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.PAYLOAD_TOO_LARGE);
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-09 accepts an audio of exactly 50 MB', async () => {
+      const mp3 = fs.readFileSync(SAMPLE_MP3);
+      const atLimit = Buffer.concat([
+        mp3,
+        Buffer.alloc(MAX_AUDIO_BYTES - mp3.length),
+      ]);
+
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', atLimit, {
+          filename: 'big.mp3',
+          contentType: 'audio/mpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.CREATED);
+    });
+
+    it('TRK-10 rejects a cover over 10 MB with 413 and deletes both files', async () => {
+      const jpg = fs.readFileSync(SAMPLE_JPG);
+      const oversized = Buffer.concat([
+        jpg,
+        Buffer.alloc(MAX_COVER_BYTES + 1 - jpg.length),
+      ]);
+
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .attach('cover', oversized, {
+          filename: 'big.jpg',
+          contentType: 'image/jpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.PAYLOAD_TOO_LARGE);
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-10 accepts a cover of exactly 10 MB', async () => {
+      const jpg = fs.readFileSync(SAMPLE_JPG);
+      const atLimit = Buffer.concat([
+        jpg,
+        Buffer.alloc(MAX_COVER_BYTES - jpg.length),
+      ]);
+
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .attach('cover', atLimit, {
+          filename: 'big.jpg',
+          contentType: 'image/jpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.CREATED);
+    });
+
+    it('TRK-11 rejects an MP3 whose duration cannot be read with 400 and deletes the files', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', NO_DURATION, { contentType: 'audio/mpeg' })
+        .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect({
+          message: 'Could not read the audio duration.',
+          error: 'Bad Request',
+          statusCode: 400,
+        });
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-12 answers 500 and deletes the files when the database write fails', async () => {
+      vi.spyOn(trackRepository, 'create').mockRejectedValue(
+        new Error('database down'),
+      );
+
+      await uploadSample().expect(HttpStatus.INTERNAL_SERVER_ERROR);
 
       expect(await prismaService.track.count()).toBe(0);
       expect(disk.keys()).toEqual([]);

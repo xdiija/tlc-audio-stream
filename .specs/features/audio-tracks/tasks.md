@@ -18,7 +18,7 @@
   Where: `audio-upload.options.spec.ts` (`detectMp3`), `src/http/rest/filter/upload-error.filter.ts`, `track.controller.ts`, `track-upload.e2e-spec.ts`
 - [x] **S5** Title and artist rules - TRK-06, TRK-16
   Where: `track.entity.spec.ts`, `track-upload.e2e-spec.ts`
-- [ ] **S6** Size limits and failure clean-up - TRK-09, TRK-10, TRK-11, TRK-12
+- [x] **S6** Size limits and failure clean-up - TRK-09, TRK-10, TRK-11, TRK-12
   Where: `audio-upload.options.ts` (`limits.fileSize`), `track.controller.ts` (cover size, delete wrapped and logged), `track.controller.spec.ts` (TRK-12 with a failing `createTrack`), `test/fixtures/no-duration.mp3` (an `ID3` header followed by junk), `track-upload.e2e-spec.ts`
 - [ ] **S7** Rename to fakespotify - REN-01, REN-02
   Where: `package.json`, `src/observe.config.ts`, `src/app.module.ts`, `src/observe.config.spec.ts`
