@@ -28,28 +28,28 @@ Nest's packages are ESM only, and this project is ESM too: relative imports end 
 A light take on clean architecture:
 
 - `src/core/`: business logic, with no HTTP or storage details.
-  - `entity/`: domain entities (`Content` → `Movie` → `Video` + `Thumbnail`), built with `createNew()` (new) or `createFrom()` (loaded).
-  - `service/`: use cases (`ContentManagementService`, `MediaPlayerService`).
-  - `exception/`: domain errors (`DomainException`, `VideoNotFoundException`). Controllers translate them to HTTP errors.
-- `src/http/rest/`: controllers (`controller/`), response DTOs (`dto/response/`), `RestResponseInterceptor` (validates and strips responses against a DTO), and upload rules (`upload/`).
-- `src/persistence/`: infrastructure: `prisma/` (client), `repository/` (map Prisma rows to and from entities; services use these, never Prisma directly) and `storage/` (MinIO).
-- `database/`: `schema.prisma` and `migrations/`. After changing the schema, run `yarn prisma migrate dev --name <change>`.
-- Tests: unit specs sit next to the file they test (`*.spec.ts`), and e2e specs live in `src/__test__/` (`*.e2e-spec.ts`). They share the dev database and run one file at a time. Fixtures are in `test/fixtures/`.
+  - `entity/`: domain entities (`Track` → `Audio` + optional `Cover`), built with `createNew()` (new) or `createFrom()` (loaded). `TrackEntity.createNew` validates title and artist (non-blank strings, at most 200 characters after `trim()`) and throws `InvalidTrackException`. `AudioEntity` holds the upload limits (`MAX_AUDIO_BYTES` 50 MB, `MAX_COVER_BYTES` 10 MB).
+  - `service/`: use cases (`TrackManagementService`, `MediaPlayerService`).
+  - `exception/`: domain errors (`DomainException`, `AudioNotFoundException`, `InvalidTrackException`, `AudioDurationUnreadableException`). Controllers translate them to HTTP errors.
+- `src/http/rest/`: controllers (`controller/`), response DTOs (`dto/response/`), `RestResponseInterceptor` (validates and strips responses against a DTO), exception filters (`filter/`) and upload rules (`upload/`).
+- `src/persistence/`: infrastructure: `prisma/` (client), `repository/` (map Prisma rows to and from entities; services use these, never Prisma directly) and `storage/` (MinIO, plus `AudioMetadataService`, which reads the duration of a stored MP3 with `music-metadata`).
+- `database/`: `schema.prisma` and `migrations/`. After changing the schema, run `yarn prisma migrate dev --name <change>`. A migration that drops data stops for confirmation; in a non-interactive shell use `--create-only`, review the SQL, then `yarn prisma migrate deploy`.
+- Tests: unit specs sit next to the file they test (`*.spec.ts`), and e2e specs live in `src/__test__/` (`*.e2e-spec.ts`). They share the dev database and run one file at a time, so start it first (`docker compose up -d db`, then `yarn prisma migrate deploy`). Fixtures are in `test/fixtures/`.
 
 Entities assign their own fields in their constructors, never with `Object.assign(this, data)` in `BaseEntity`. With the ES2023 target, a subclass's declared fields are reset to `undefined` after `super()` returns.
 
-Routes: `POST /content/video` (multipart: `video`, `thumbnail`, `title`, `description`) returns the content (its `id` is the content id). `GET /stream/:videoId` streams a video by the video's own id, a UUID.
+Routes: `POST /tracks` (multipart: `audio` (MP3, required), `cover` (JPEG, optional), `title`, `artist`) returns `{ id, title, artist, duration, audio: { id, url, sizeInKb }, cover: { id, url } | null, createdAt, updatedAt }`. `duration` is whole seconds (`Math.round`) and `sizeInKb` is `Math.ceil(bytes / 1024)`. `GET /stream/:audioId` streams an MP3 by the audio's own id (`audio.id`, a UUID), not the track id.
 
 ## File storage: MinIO
 
-Videos and thumbnails are stored in MinIO (S3-compatible), never on the local disk, through `@nestjs/storage` (https://docs.nestjs.com/application/file-storage.md). Don't add the AWS SDK.
+Audio files and covers are stored in MinIO (S3-compatible), never on the local disk, through `@nestjs/storage` (https://docs.nestjs.com/application/file-storage.md). Don't add the AWS SDK.
 
-- `src/persistence/storage/storage.config.ts` defines the `videos` disk, an `S3Disk` configured from the `STORAGE_S3_*` variables in `.env` (see `.env.example`).
-- `src/persistence/storage/media-storage.service.ts` (`MediaStorageService`) is the only class that touches the disk: `delete(keys)` and `stream(key, req, res)`. `stream` uses `serveFile()`, which answers `Range` with `206 Partial Content`. Don't pipe streams by hand.
-- `src/http/rest/upload/video-upload.options.ts` holds the multer options. Uploads stream straight into the bucket through `uploadToDisk()`. Types are checked from the file's bytes. JPEG detection is built in, but MP4 isn't, so `detectMp4` handles it. Keys look like `videos/<uuid>.mp4` and `thumbnails/<uuid>.jpg`. `Video.url` and `Thumbnail.url` hold these keys, not paths or URLs.
-- Files are stored before the handler runs, so a handler that rejects a request must delete them (`MediaStorageService.delete`).
-- Local infra: `docker compose up -d` starts Postgres, MinIO (API `localhost:9000`, console `localhost:9001`) and a one-shot `createbuckets` that creates the private bucket. Docker Hub no longer serves MinIO images, so `minio/minio:latest` and `minio/mc:latest` must already be cached locally.
-- Tests don't need MinIO: e2e tests override `STORAGE_MODULE_OPTIONS` with an `InMemoryDisk` (put files in it with `disk.put()` to stream them), and unit tests mock `MediaStorageService`. Fixtures must be real files of their type (`sample.jpg` is a real JPEG), because detection reads the bytes.
+- `src/persistence/storage/storage.config.ts` defines the `media` disk (`MEDIA_DISK`), an `S3Disk` configured from the `STORAGE_S3_*` variables in `.env` (see `.env.example`).
+- `src/persistence/storage/media-storage.service.ts` (`MediaStorageService`) is the only class that touches the disk: `delete(keys)`, `open(key)` (the body as a `Readable`, for reading on the server) and `stream(key, req, res)`. `stream` uses `serveFile()`, which answers `Range` with `206 Partial Content`. Don't pipe streams by hand.
+- `src/http/rest/upload/audio-upload.options.ts` holds the multer options. Uploads stream straight into the bucket through `uploadToDisk()`, with `limits.fileSize` set to the audio limit (the cover's smaller limit is checked in the handler). Types are checked from the file's bytes only; the declared type is never trusted. JPEG detection is built in, but MP3 isn't, so `detectMp3` handles it (an `ID3` tag or an MPEG Layer III frame sync). `uploadToDisk()` refuses other bytes with a 415, which `UploadErrorFilter` turns into the API's 400. Keys look like `audio/<uuid>.mp3` and `covers/<uuid>.jpg`. `Audio.url` and `Cover.url` hold these keys, not paths or URLs.
+- Files are stored before the handler runs, so a handler that rejects a request must delete them (`MediaStorageService.delete`). `TrackController` does this in one `try/catch` around every step. If the delete itself fails, it logs the keys and rethrows the original error. `@UploadedFiles()` is `undefined` when the request isn't multipart, so give it a `{}` default.
+- Local infra: `docker compose up -d` starts Postgres, MinIO (API `localhost:9000`, console `localhost:9001`) and a one-shot `createbuckets` that creates the private bucket. The compose project, the database and the bucket are still named `fakeflix` from before the move to audio; renaming them would orphan the existing local data. Docker Hub no longer serves MinIO images, so `minio/minio:latest` and `minio/mc:latest` must already be cached locally.
+- Tests don't need MinIO: e2e tests override `STORAGE_MODULE_OPTIONS` with an `InMemoryDisk` (put files in it with `disk.put()` to stream them), and unit tests mock `MediaStorageService`. Fixtures must be real files of their type, because detection reads the bytes: `sample.mp3` is a real MP3 (about 26 s), `sample.jpg` is a real JPEG, `not-audio.mp3` is text and `no-duration.mp3` is an `ID3` header followed by junk.
 
 ## Production data: NestJS Observe
 
