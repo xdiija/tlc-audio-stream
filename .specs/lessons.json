@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 2,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "ac_gap::in a multer upload handler uploadedfiles is undefined when the request is not multipart default it to and test a json body for the missing file criterion",
+      "text": "In a multer upload handler, @UploadedFiles() is undefined when the request is not multipart: default it to {} and test a JSON body for the missing-file criterion.",
+      "signal": "ac_gap",
+      "scope": "http/upload",
+      "status": "candidate",
+      "features": [
+        "audio-tracks"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "TRK-05 / src/http/rest/controller/track.controller.ts (http/upload)"
+      ],
+      "created": "2026-12-27T14:31:13Z",
+      "last_seen": "2026-12-27T14:31:13Z"
+    }
+  ]
+}

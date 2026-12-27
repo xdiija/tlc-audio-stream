@@ -2,13 +2,15 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { StorageModule } from '@nestjs/storage';
-import { ContentManagementService } from './core/service/content-management.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
-import { ContentController } from './http/rest/controller/content.controller.js';
+import { TrackManagementService } from './core/service/track-management.service.js';
+import { OBSERVE_SERVICE_ID } from './observe.config.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
+import { TrackController } from './http/rest/controller/track.controller.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
-import { ContentRepository } from './persistence/repository/content.repository.js';
-import { VideoRepository } from './persistence/repository/video.repository.js';
+import { AudioRepository } from './persistence/repository/audio.repository.js';
+import { TrackRepository } from './persistence/repository/track.repository.js';
+import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from './persistence/storage/media-storage.service.js';
 import { createStorageOptions } from './persistence/storage/storage.config.js';
 
@@ -17,7 +19,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    // Videos and thumbnails live in MinIO (S3-compatible), see persistence/storage.
+    // Audio files and covers live in MinIO (S3-compatible), see persistence/storage.
     StorageModule.forRootAsync({
       inject: [ConfigService],
       useFactory: createStorageOptions,
@@ -28,17 +30,18 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'recording',
+      serviceId: OBSERVE_SERVICE_ID,
     }),
   ],
-  controllers: [ContentController, MediaPlayerController],
+  controllers: [TrackController, MediaPlayerController],
   providers: [
     PrismaService,
-    ContentRepository,
-    VideoRepository,
     MediaStorageService,
-    ContentManagementService,
     MediaPlayerService,
+    TrackRepository,
+    AudioRepository,
+    AudioMetadataService,
+    TrackManagementService,
   ],
 })
 export class AppModule {}

@@ -1,17 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import { S3Disk, type StorageModuleOptions } from '@nestjs/storage';
 
-/** The disk (in MinIO, one bucket) that holds videos and their thumbnails. */
-export const VIDEOS_DISK = 'videos';
+/** The disk (in MinIO, one bucket) that holds audio files and their covers. */
+export const MEDIA_DISK = 'media';
 
-/** `StorageModule` options: the `videos` disk points at MinIO (S3-compatible). */
+/** `StorageModule` options: the `media` disk points at MinIO (S3-compatible). */
 export function createStorageOptions(
   config: ConfigService,
 ): StorageModuleOptions {
   return {
-    default: VIDEOS_DISK,
+    default: MEDIA_DISK,
     disks: {
-      [VIDEOS_DISK]: new S3Disk({
+      [MEDIA_DISK]: new S3Disk({
         endpoint: config.getOrThrow<string>('STORAGE_S3_ENDPOINT'),
         region: config.get<string>('STORAGE_S3_REGION', 'us-east-1'),
         bucket: config.getOrThrow<string>('STORAGE_S3_BUCKET'),

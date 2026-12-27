@@ -1,0 +1,115 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AudioEntity } from '@src/core/entity/audio.entity.js';
+import { CoverEntity } from '@src/core/entity/cover.entity.js';
+import { TrackEntity } from '@src/core/entity/track.entity.js';
+import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
+
+const trackInclude = Prisma.validator<Prisma.TrackInclude>()({
+  Audio: true,
+  Cover: true,
+});
+
+type TrackWithMedia = Prisma.TrackGetPayload<{
+  include: typeof trackInclude;
+}>;
+
+@Injectable()
+export class TrackRepository {
+  private readonly model: PrismaService['track'];
+
+  constructor(prismaService: PrismaService) {
+    this.model = prismaService.track;
+  }
+
+  /** Writes the track with its audio and cover in one statement. */
+  async create(track: TrackEntity): Promise<TrackEntity> {
+    try {
+      const audio = track.getAudio();
+      const cover = track.getCover();
+      await this.model.create({
+        data: {
+          id: track.getId(),
+          title: track.getTitle(),
+          artist: track.getArtist(),
+          createdAt: track.getCreatedAt(),
+          updatedAt: track.getUpdatedAt(),
+          Audio: { create: audio.serialize() },
+          ...(cover && { Cover: { create: cover.serialize() } }),
+        },
+      });
+      return track;
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
+  async findById(id: string): Promise<TrackEntity | undefined> {
+    try {
+      const track = await this.model.findUnique({
+        where: { id },
+        include: trackInclude,
+      });
+      if (!track?.Audio) {
+        return;
+      }
+      return this.mapToEntity(track, track.Audio);
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
+  /** Deletes every track. Audio and cover rows go with it (cascade). */
+  async clear(): Promise<{ count: number }> {
+    try {
+      return await this.model.deleteMany();
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
+  private mapToEntity(
+    track: TrackWithMedia,
+    audio: NonNullable<TrackWithMedia['Audio']>,
+  ): TrackEntity {
+    return TrackEntity.createFrom({
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      createdAt: new Date(track.createdAt),
+      updatedAt: new Date(track.updatedAt),
+      audio: AudioEntity.createFrom({
+        id: audio.id,
+        url: audio.url,
+        sizeInKb: audio.sizeInKb,
+        duration: audio.duration,
+        createdAt: new Date(audio.createdAt),
+        updatedAt: new Date(audio.updatedAt),
+      }),
+      cover: track.Cover
+        ? CoverEntity.createFrom({
+            id: track.Cover.id,
+            url: track.Cover.url,
+            createdAt: new Date(track.Cover.createdAt),
+            updatedAt: new Date(track.Cover.updatedAt),
+          })
+        : undefined,
+    });
+  }
+
+  private extractErrorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+    return 'An unexpected error occurred.';
+  }
+
+  protected handleAndThrowError(error: unknown): never {
+    const errorMessage = this.extractErrorMessage(error);
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      throw new Error(error.message);
+    }
+
+    throw new Error(errorMessage);
+  }
+}

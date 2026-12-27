@@ -1,34 +1,30 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { VideoEntity } from '@src/core/entity/video.entity.js';
+import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 
 @Injectable()
-export class VideoRepository {
-  private readonly model: PrismaService['video'];
+export class AudioRepository {
+  private readonly model: PrismaService['audio'];
 
   constructor(prismaService: PrismaService) {
-    this.model = prismaService.video;
+    this.model = prismaService.audio;
   }
 
-  async findById(id: string): Promise<VideoEntity | null> {
+  async findById(id: string): Promise<AudioEntity | null> {
     try {
-      const videoData = await this.model.findUnique({
-        where: { id },
-      });
-      if (!videoData) {
+      const audio = await this.model.findUnique({ where: { id } });
+      if (!audio) {
         return null;
       }
-
-      return VideoEntity.createFrom(videoData);
-    } catch (error) {
-      this.handleAndThrowError(error);
-    }
-  }
-
-  async clear(): Promise<{ count: number }> {
-    try {
-      return await this.model.deleteMany();
+      return AudioEntity.createFrom({
+        id: audio.id,
+        url: audio.url,
+        sizeInKb: audio.sizeInKb,
+        duration: audio.duration,
+        createdAt: new Date(audio.createdAt),
+        updatedAt: new Date(audio.updatedAt),
+      });
     } catch (error) {
       this.handleAndThrowError(error);
     }
