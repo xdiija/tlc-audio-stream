@@ -1,0 +1,49 @@
+import { Injectable } from '@nestjs/common';
+import { AudioEntity } from '@src/core/entity/audio.entity.js';
+import { CoverEntity } from '@src/core/entity/cover.entity.js';
+import { TrackEntity } from '@src/core/entity/track.entity.js';
+import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
+import { TrackRepository } from '@src/persistence/repository/track.repository.js';
+import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
+
+export interface CreateTrackData {
+  title: string;
+  artist: string;
+  /** Storage key of the uploaded MP3. */
+  audioKey: string;
+  audioBytes: number;
+  /** Storage key of the uploaded JPEG cover, when one was sent. */
+  coverKey?: string;
+}
+
+@Injectable()
+export class TrackManagementService {
+  constructor(
+    private readonly trackRepository: TrackRepository,
+    private readonly audioMetadataService: AudioMetadataService,
+  ) {}
+
+  async createTrack(data: CreateTrackData): Promise<TrackEntity> {
+    const duration = await this.audioMetadataService.readDurationInSeconds(
+      data.audioKey,
+    );
+    if (duration === undefined) {
+      throw new AudioDurationUnreadableException();
+    }
+
+    const track = TrackEntity.createNew({
+      title: data.title,
+      artist: data.artist,
+      audio: AudioEntity.createNew({
+        url: data.audioKey,
+        sizeInKb: Math.ceil(data.audioBytes / 1024),
+        duration: Math.round(duration),
+      }),
+      cover: data.coverKey
+        ? CoverEntity.createNew({ url: data.coverKey })
+        : undefined,
+    });
+    await this.trackRepository.create(track);
+    return track;
+  }
+}

@@ -4,11 +4,15 @@ import { createObserveModule } from '@nestjs/observe';
 import { StorageModule } from '@nestjs/storage';
 import { ContentManagementService } from './core/service/content-management.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
+import { TrackManagementService } from './core/service/track-management.service.js';
 import { ContentController } from './http/rest/controller/content.controller.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
+import { TrackController } from './http/rest/controller/track.controller.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
 import { ContentRepository } from './persistence/repository/content.repository.js';
+import { TrackRepository } from './persistence/repository/track.repository.js';
 import { VideoRepository } from './persistence/repository/video.repository.js';
+import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from './persistence/storage/media-storage.service.js';
 import { createStorageOptions } from './persistence/storage/storage.config.js';
 
@@ -31,7 +35,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'recording',
     }),
   ],
-  controllers: [ContentController, MediaPlayerController],
+  controllers: [ContentController, MediaPlayerController, TrackController],
   providers: [
     PrismaService,
     ContentRepository,
@@ -39,6 +43,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MediaStorageService,
     ContentManagementService,
     MediaPlayerService,
+    TrackRepository,
+    AudioMetadataService,
+    TrackManagementService,
   ],
 })
 export class AppModule {}

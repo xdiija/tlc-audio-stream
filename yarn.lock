@@ -99,6 +99,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@borewit/text-codec@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@borewit/text-codec@npm:1.0.0"
+  checksum: 10c0/ecf12d204d1888e2f2bbd134eb491e2d89cfe5fba8b683143422d4ee60a3d834d1549e1543a3ac0eebdddb3414c624754d79476a0346d836e2fbe519f32649d6
+  languageName: node
+  linkType: hard
+
 "@colors/colors@npm:1.5.0":
   version: 1.5.0
   resolution: "@colors/colors@npm:1.5.0"
@@ -1112,6 +1119,13 @@ __metadata:
   version: 0.3.0
   resolution: "@tokenizer/token@npm:0.3.0"
   checksum: 10c0/7ab9a822d4b5ff3f5bca7f7d14d46bdd8432528e028db4a52be7fbf90c7f495cc1af1324691dda2813c6af8dc4b8eb29de3107d4508165f9aa5b53e7d501f155
+  languageName: node
+  linkType: hard
+
+"@tokenizer/token@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@tokenizer/token@npm:1.0.0"
+  checksum: 10c0/7a2bc5b0c121b161e0f20383b99b09b60b643c994409c246e7958b8c9b2014efb920743193445e5c6835630717458d8d78cb4a2a6415fff267d863b156ac5186
   languageName: node
   linkType: hard
 
@@ -2884,6 +2898,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"media-typer@npm:^2.0.0":
+  version: 2.0.0
+  resolution: "media-typer@npm:2.0.0"
+  checksum: 10c0/8b404e5e16dff1d83a211b23811425be7b33b32fc8ae0fdae757572ba54a05e7e3f6074af283a29d5f2b55920c4c321d54d7fa36703cd460f392e98c68cf09ff
+  languageName: node
+  linkType: hard
+
 "merge-descriptors@npm:^2.0.0":
   version: 2.0.0
   resolution: "merge-descriptors@npm:2.0.0"
@@ -3027,6 +3048,20 @@ __metadata:
     busboy: "npm:^1.6.0"
     type-is: "npm:^1.6.18"
   checksum: 10c0/a89df3eae74ec2e9bfcbf272c8ce7e7f18597bd855ac193568103d83fbd8cb26d4539025a19df1bd52dc05aa0090745949f0ec90aecf479ca0fdc8a1d80121ee
+  languageName: node
+  linkType: hard
+
+"music-metadata@npm:^13.9.0":
+  version: 13.9.0
+  resolution: "music-metadata@npm:13.9.0"
+  dependencies:
+    "@borewit/text-codec": "npm:^1.0.0"
+    "@tokenizer/token": "npm:^1.0.0"
+    media-typer: "npm:^2.0.0"
+    strtok3: "npm:^10.10.1"
+    token-types: "npm:^6.2.2"
+    win-guid: "npm:^0.2.1"
+  checksum: 10c0/081d83c1d61e060dcd52662da5bbcece46b8a37aefc2371cc20bf3e0bde9fed12ae9d5d40f4ff6b1379e88b761fe0ffd752ee2ac78814d2e70e0c23c3a9c7f82
   languageName: node
   linkType: hard
 
@@ -3505,6 +3540,7 @@ __metadata:
     class-transformer: "npm:^0.5.1"
     class-validator: "npm:^0.15.1"
     multer: "npm:1.4.5-lts.1"
+    music-metadata: "npm:^13.9.0"
     oxlint: "npm:^1.58.0"
     oxlint-tsgolint: "npm:^7.0.2001"
     prettier: "npm:^3.4.2"
@@ -3919,6 +3955,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"strtok3@npm:^10.10.1":
+  version: 10.11.0
+  resolution: "strtok3@npm:10.11.0"
+  dependencies:
+    "@tokenizer/token": "npm:^1.0.0"
+  checksum: 10c0/749d25512ae1172cfd9e4b3d0ae5b83d067c64c06056f1e2fca54e35025debc9db69c54691397b47e0a538a623f6a1a1bfc15d5a6d1dbcb2730737bf861030a0
+  languageName: node
+  linkType: hard
+
 "strtok3@npm:^10.6.3, strtok3@npm:^10.8.0":
   version: 10.8.0
   resolution: "strtok3@npm:10.8.0"
@@ -4040,6 +4085,17 @@ __metadata:
     "@tokenizer/token": "npm:^0.3.0"
     ieee754: "npm:^1.2.1"
   checksum: 10c0/9aea20c6e59afc0cb527f6ad78aeff3bf34b8c604f4d33320269fe12e66edf84afed99cd9c3aba0221378f5a6ac7b54af825873d5dd4f492e10cf562f2d96e86
+  languageName: node
+  linkType: hard
+
+"token-types@npm:^6.2.2":
+  version: 6.2.2
+  resolution: "token-types@npm:6.2.2"
+  dependencies:
+    "@borewit/text-codec": "npm:^1.0.0"
+    "@tokenizer/token": "npm:^1.0.0"
+    ieee754: "npm:^1.2.1"
+  checksum: 10c0/c18c1b229cc46a42b9a9c1d98efca4225c10f933c0e40d06f2b80e7a25975116d2a95c52d2e27af62327b42574021ba299fc56eb43423cc009470e53860c6144
   languageName: node
   linkType: hard
 
@@ -4349,6 +4405,13 @@ __metadata:
   bin:
     why-is-node-running: cli.js
   checksum: 10c0/1cde0b01b827d2cf4cb11db962f3958b9175d5d9e7ac7361d1a7b0e2dc6069a263e69118bd974c4f6d0a890ef4eedfe34cf3d5167ec14203dbc9a18620537054
+  languageName: node
+  linkType: hard
+
+"win-guid@npm:^0.2.1":
+  version: 0.2.1
+  resolution: "win-guid@npm:0.2.1"
+  checksum: 10c0/4ef31b8553f9f6c775f71f8cda399b6089444657c8dec9cf3ffb4c4f074fb6a11806d7e7bcc4a1fa92015bcb54f1085ae860e9b9a9dca83129bdb3cd90f8c54a
   languageName: node
   linkType: hard
 

@@ -1,6 +1,7 @@
 import { Injectable, StreamableFile } from '@nestjs/common';
 import { InjectDisk, serveFile, StorageDisk } from '@nestjs/storage';
 import type { Request, Response } from 'express';
+import type { Readable } from 'stream';
 import { VIDEOS_DISK } from './storage.config.js';
 
 /** Access to the files (videos and thumbnails) kept in MinIO. */
@@ -15,6 +16,12 @@ export class MediaStorageService {
     if (keys.length > 0) {
       await this.videosDisk.delete(keys);
     }
+  }
+
+  /** The file's body, to read on the server. Read it to the end or destroy it. */
+  async open(key: string): Promise<Readable> {
+    const download = await this.videosDisk.get(key);
+    return download.body;
   }
 
   /**
