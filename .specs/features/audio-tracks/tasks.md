@@ -26,5 +26,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier at c5788e1 (2026-12-27) - returned
 **Walked:** none
