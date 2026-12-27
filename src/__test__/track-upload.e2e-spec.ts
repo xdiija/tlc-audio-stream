@@ -2,6 +2,7 @@ import { HttpStatus, INestApplication } from '@nestjs/common';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
+import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import fs from 'fs';
@@ -9,12 +10,19 @@ import request from 'supertest';
 
 const SAMPLE_MP3 = './test/fixtures/sample.mp3';
 const SAMPLE_JPG = './test/fixtures/sample.jpg';
+const NOT_AUDIO = './test/fixtures/not-audio.mp3';
+const INVALID_FILE_TYPE = {
+  message: 'Invalid file type. Only audio/mpeg and image/jpeg are supported.',
+  error: 'Bad Request',
+  statusCode: 400,
+};
 const SAMPLE_MP3_BYTES = fs.statSync(SAMPLE_MP3).size; // 417010
 
 describe('TrackController (e2e)', () => {
   let module: TestingModule;
   let app: INestApplication;
   let trackRepository: TrackRepository;
+  let prismaService: PrismaService;
   // Stands in for MinIO, so the tests don't need it running.
   const disk = new InMemoryDisk();
 
@@ -30,6 +38,7 @@ describe('TrackController (e2e)', () => {
     await app.init();
 
     trackRepository = module.get(TrackRepository);
+    prismaService = module.get(PrismaService);
   });
 
   beforeEach(() => {
@@ -118,6 +127,102 @@ describe('TrackController (e2e)', () => {
       expect(response.body.audio.sizeInKb).toBe(408); // ceil(417010 / 1024)
       const saved = await trackRepository.findById(response.body.id);
       expect(saved?.getAudio().getSizeInKb()).toBe(408);
+    });
+
+    it('TRK-03 creates the track with cover: null when no cover is sent', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.CREATED);
+
+      expect(response.body.cover).toBeNull();
+      expect(response.body.audio.url).toMatch(/^audio\/.+\.mp3$/);
+      const saved = await trackRepository.findById(response.body.id);
+      expect(saved?.getCover()).toBeUndefined();
+      expect(disk.keys()).toEqual([response.body.audio.url]);
+    });
+
+    it('TRK-05 rejects a request without audio with 400 and deletes the cover', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect({
+          message: 'The audio file is required.',
+          error: 'Bad Request',
+          statusCode: 400,
+        });
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-07 rejects text declared as audio/mpeg with 400 and stores nothing', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', NOT_AUDIO, { contentType: 'audio/mpeg' })
+        .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect(INVALID_FILE_TYPE);
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-07 rejects a JPEG sent as audio/mpeg in the audio field with 400 and stores nothing', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_JPG, {
+          filename: 'song.mp3',
+          contentType: 'audio/mpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect(INVALID_FILE_TYPE);
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-08 rejects an MP3 sent as the cover with 400 and deletes both files', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .attach('cover', SAMPLE_MP3, {
+          filename: 'cover.jpg',
+          contentType: 'image/jpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect(INVALID_FILE_TYPE);
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('TRK-08 rejects text sent as the cover with 400 and deletes both files', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .attach('cover', NOT_AUDIO, {
+          filename: 'cover.jpg',
+          contentType: 'image/jpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.BAD_REQUEST)
+        .expect(INVALID_FILE_TYPE);
+
+      expect(await prismaService.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
     });
   });
 });

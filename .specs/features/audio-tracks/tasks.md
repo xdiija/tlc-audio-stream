@@ -14,7 +14,7 @@
   Where: `MediaPlayerService`/`MediaPlayerController` switch to `AudioRepository` + `AudioNotFoundException`; `src/__test__/audio-streaming.e2e-spec.ts` and `media-player.controller.spec.ts` rewritten. The commit message body carries `Test deleted: src/__test__/video-streaming.e2e-spec.ts - the video stream is replaced by PLAY-01..04`
 - [x] **S3** Remove the video domain - MIG-01, MIG-02
   Where: migration `drop_video` (drops `Content`, `Movie`, `TvShow`, `episode`, `Video`, `Thumbnail`, `Content_type_enum`); deletes `ContentController`, `ContentManagementService`, `ContentRepository`, `VideoRepository`, the Content/Movie/Video/Thumbnail entities, `video-upload.options.ts`; `VIDEOS_DISK` → `MEDIA_DISK`. `src/__test__/video-removed.e2e-spec.ts`. The commit body lists each deleted test file with `Test deleted: <path> - the video domain is removed (MIG-01, MIG-02)`
-- [ ] **S4** Optional cover and type gates - TRK-03, TRK-05, TRK-07, TRK-08, TRK-14
+- [x] **S4** Optional cover and type gates - TRK-03, TRK-05, TRK-07, TRK-08, TRK-14
   Where: `audio-upload.options.spec.ts` (`detectMp3`), `src/http/rest/filter/upload-error.filter.ts`, `track.controller.ts`, `track-upload.e2e-spec.ts`
 - [ ] **S5** Title and artist rules - TRK-06, TRK-16
   Where: `track.entity.spec.ts`, `track-upload.e2e-spec.ts`

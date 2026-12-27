@@ -1,24 +1,31 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   HttpCode,
   HttpStatus,
   Post,
   UploadedFiles,
+  UseFilters,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { TrackResponseDto } from '@src/http/rest/dto/response/track-response.dto.js';
+import { UploadErrorFilter } from '@src/http/rest/filter/upload-error.filter.js';
 import { RestResponseInterceptor } from '@src/http/rest/interceptor/rest-response.interceptor.js';
 import {
+  AUDIO_CONTENT_TYPE,
   audioUploadOptions,
+  COVER_CONTENT_TYPE,
+  INVALID_FILE_TYPE_MESSAGE,
   TRACK_UPLOAD_FIELDS,
 } from '@src/http/rest/upload/audio-upload.options.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 
 @Controller('tracks')
+@UseFilters(UploadErrorFilter)
 export class TrackController {
   constructor(
     private readonly trackManagementService: TrackManagementService,
@@ -43,12 +50,24 @@ export class TrackController {
     );
 
     try {
+      if (!audioFile) {
+        throw new BadRequestException('The audio file is required.');
+      }
+      // The upload only checked each file is one of the allowed types; make sure each
+      // field got the right one (e.g. not a JPEG sent as the audio).
+      if (
+        audioFile.contentType !== AUDIO_CONTENT_TYPE ||
+        (coverFile && coverFile.contentType !== COVER_CONTENT_TYPE)
+      ) {
+        throw new BadRequestException(INVALID_FILE_TYPE_MESSAGE);
+      }
+
       const track = await this.trackManagementService.createTrack({
         title: body.title,
         artist: body.artist,
         // Object keys in the MinIO bucket, not file-system paths.
-        audioKey: audioFile!.key,
-        audioBytes: audioFile!.size,
+        audioKey: audioFile.key,
+        audioBytes: audioFile.size,
         coverKey: coverFile?.key,
       });
       const audio = track.getAudio();
