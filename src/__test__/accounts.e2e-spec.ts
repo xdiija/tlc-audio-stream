@@ -1,5 +1,6 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
+import { TokenService } from '@nestjs/authentication';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
 import { signUp, TEST_PASSWORD } from '@src/__test__/support/auth.js';
@@ -150,6 +151,116 @@ describe('Accounts (e2e)', () => {
 
       expect([...statuses].sort((a, b) => a - b)).toEqual([201, 409]);
       expect(await prisma.user.count()).toBe(1);
+    });
+  });
+
+  describe('POST /auth/login', () => {
+    const login = (body: Record<string, unknown>) =>
+      request(app.getHttpServer()).post('/auth/login').send(body);
+
+    it('AUTH-08 answers 200 with a token pair for the right password, the email in any case', async () => {
+      const { user } = await signUp(app, { email: 'eva@example.com' });
+
+      const response = await login({
+        email: '  EVA@Example.COM ',
+        password: TEST_PASSWORD,
+      }).expect(HttpStatus.OK);
+
+      expect(response.body).toEqual({
+        accessToken: expect.any(String),
+        refreshToken: expect.any(String),
+        expiresIn: 900,
+      });
+      const me = await request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${response.body.accessToken}`)
+        .expect(HttpStatus.OK);
+      expect(me.body.id).toBe(user.id);
+    });
+
+    it('AUTH-09 answers 401 with the same body for an unknown email and a wrong password', async () => {
+      await signUp(app, { email: 'fabi@example.com' });
+
+      const wrongPassword = await login({
+        email: 'fabi@example.com',
+        password: 'wrong password',
+      }).expect(HttpStatus.UNAUTHORIZED);
+      const unknownEmail = await login({
+        email: 'nobody@example.com',
+        password: TEST_PASSWORD,
+      }).expect(HttpStatus.UNAUTHORIZED);
+
+      expect(wrongPassword.body.message).toBe('Invalid email or password.');
+      expect(unknownEmail.body).toEqual(wrongPassword.body);
+    });
+
+    it('AUTH-09 answers 401, not 400, for a malformed email or a missing password', async () => {
+      const expected = {
+        message: 'Invalid email or password.',
+        error: 'Unauthorized',
+        statusCode: 401,
+      };
+      const malformed = await login({
+        email: 'nobody',
+        password: TEST_PASSWORD,
+      }).expect(HttpStatus.UNAUTHORIZED);
+      await signUp(app, { email: 'gil@example.com' });
+      const noPassword = await login({ email: 'gil@example.com' }).expect(
+        HttpStatus.UNAUTHORIZED,
+      );
+
+      expect(malformed.body).toEqual(expected);
+      expect(noPassword.body).toEqual(expected);
+    });
+  });
+
+  describe('token lifetimes', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('AUTH-15 expires the access token 15 minutes after issue', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      const { accessToken } = await signUp(app);
+      const me = () =>
+        request(app.getHttpServer())
+          .get('/me')
+          .set('Authorization', `Bearer ${accessToken}`);
+
+      vi.setSystemTime(start + 15 * 60_000 - 5_000);
+      await me().expect(HttpStatus.OK);
+      vi.setSystemTime(start + 15 * 60_000 + 5_000);
+      await me().expect(HttpStatus.UNAUTHORIZED);
+    });
+
+    it('AUTH-15 expires the refresh token 30 days after issue, however often it rotates', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      const tokens = module.get(TokenService);
+      const { refreshToken } = await signUp(app);
+      const day = 24 * 60 * 60_000;
+
+      // Rotated on day 29: the successor still dies with the family on day 30.
+      vi.setSystemTime(start + 29 * day);
+      const rotated = await tokens.refresh(refreshToken);
+      vi.setSystemTime(start + 30 * day + 5_000);
+
+      await expect(tokens.refresh(rotated.refreshToken)).rejects.toMatchObject({
+        reason: 'expired',
+      });
+    });
+
+    it('AUTH-15 accepts a refresh token just before its 30 days', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      const { refreshToken } = await signUp(app);
+
+      vi.setSystemTime(start + 30 * 24 * 60 * 60_000 - 5_000);
+
+      await expect(
+        module.get(TokenService).refresh(refreshToken),
+      ).resolves.toMatchObject({ expiresIn: 900 });
     });
   });
 

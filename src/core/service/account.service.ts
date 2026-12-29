@@ -7,7 +7,11 @@ import {
 import { Prisma } from '@prisma/client';
 import { type AuthUser, UserEntity } from '@src/core/entity/user.entity.js';
 import { EmailAlreadyRegisteredException } from '@src/core/exception/email-already-registered.exception.js';
+import { InvalidAccountException } from '@src/core/exception/invalid-account.exception.js';
+import { InvalidCredentialsException } from '@src/core/exception/invalid-credentials.exception.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
+
+export type LoginInput = { email?: unknown; password?: unknown };
 
 export type SignupInput = {
   email?: unknown;
@@ -61,5 +65,47 @@ export class AccountService {
     }
     const tokens = (await this.tokenService.issue(user.getId())) as TokenPair;
     return { user: user.serialize(), tokens };
+  }
+
+  /**
+   * Signs in with email and password. An unknown email, a malformed one and a wrong password all
+   * throw `InvalidCredentialsException`; the password is checked against a hash in every case,
+   * so the answer time does not tell them apart.
+   */
+  async login(input: LoginInput): Promise<TokenPair> {
+    const user = await this.findByAnyEmail(input.email);
+    const password =
+      typeof input.password === 'string' && input.password !== ''
+        ? input.password
+        : // Still hashed, so a missing password costs as much as a wrong one.
+          'not-a-password';
+    const valid = await this.passwordHasher.verify(
+      password,
+      user?.getPasswordHash(),
+    );
+    if (!valid || !user || password !== input.password) {
+      throw new InvalidCredentialsException();
+    }
+    if (this.passwordHasher.needsRehash(user.getPasswordHash())) {
+      await this.userRepository.updatePasswordHash(
+        user.getId(),
+        await this.passwordHasher.hash(password),
+      );
+    }
+    return (await this.tokenService.issue(user.getId())) as TokenPair;
+  }
+
+  /** The account of an email as typed, or `null` for no account and for a malformed email. */
+  private async findByAnyEmail(email: unknown): Promise<UserEntity | null> {
+    try {
+      return await this.userRepository.findByEmail(
+        UserEntity.normalizeEmail(email),
+      );
+    } catch (error) {
+      if (error instanceof InvalidAccountException) {
+        return null;
+      }
+      throw error;
+    }
   }
 }

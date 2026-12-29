@@ -38,6 +38,13 @@ export class UserRepository {
     return row ? this.mapToEntity(row) : null;
   }
 
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.model.update({
+      where: { id },
+      data: { passwordHash, updatedAt: new Date() },
+    });
+  }
+
   /** Deletes every user. Their refresh tokens go with them (cascade). */
   async clear(): Promise<{ count: number }> {
     return this.model.deleteMany();
