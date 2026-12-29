@@ -20,6 +20,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: TRK-05 / src/http/rest/controller/track.controller.ts (http/upload)
 - last seen: 2026-12-27T14:31:13Z
 
+### L-002 - A throttler tracker that mixes keys (body email vs signed-in user) must prefer the signed-in user, or a client changes the body to get a fresh counter; test each limited route with a varying body.
+- signal: `spec_deviation` · recurrence: 1 feature(s) · scope: `src/auth` · harmful: 0
+- features: accounts
+- evidence: src/auth/account-throttler.guard.ts:LIM-01 (src/auth)
+- last seen: 2026-12-29T13:09:11Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.

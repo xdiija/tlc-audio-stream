@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 2,
+  "next_id": 3,
   "lessons": [
     {
       "id": "L-001",
@@ -22,6 +22,24 @@
       ],
       "created": "2026-12-27T14:31:13Z",
       "last_seen": "2026-12-27T14:31:13Z"
+    },
+    {
+      "id": "L-002",
+      "key": "spec_deviation::a throttler tracker that mixes keys body email vs signed in user must prefer the signed in user or a client changes the body to get a fresh counter test each limited route with a varying body",
+      "text": "A throttler tracker that mixes keys (body email vs signed-in user) must prefer the signed-in user, or a client changes the body to get a fresh counter; test each limited route with a varying body.",
+      "signal": "spec_deviation",
+      "scope": "src/auth",
+      "status": "candidate",
+      "features": [
+        "accounts"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "src/auth/account-throttler.guard.ts:LIM-01 (src/auth)"
+      ],
+      "created": "2026-12-29T13:09:11Z",
+      "last_seen": "2026-12-29T13:09:11Z"
     }
   ]
 }
