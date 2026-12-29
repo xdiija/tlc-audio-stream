@@ -462,6 +462,260 @@ describe('Accounts (e2e)', () => {
     });
   });
 
+  describe('password reset', () => {
+    const NEW_PASSWORD = 'a brand new password';
+    const forgot = (email: unknown) =>
+      request(app.getHttpServer())
+        .post('/auth/password/forgot')
+        .send({ email });
+    const login = (email: string, password: string) =>
+      request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password });
+    async function resetMail(email: string, count = 1) {
+      await vi.waitFor(() => {
+        expect(
+          mailbox.filter({ to: email, subject: 'Redefina sua senha' }),
+        ).toHaveLength(count);
+      });
+      const mail = mailbox.filter({ to: email, subject: 'Redefina sua senha' })[
+        count - 1
+      ];
+      return {
+        mail,
+        token: mail.link(/reset-password/).searchParams.get('token'),
+        code: /Seu código para redefinir a senha é (\d{6})/.exec(
+          mail.text ?? '',
+        )?.[1],
+      };
+    }
+    const cookiesOf = (response: request.Response) =>
+      (response.headers['set-cookie'] as unknown as string[])
+        .map((cookie) => cookie.split(';')[0])
+        .join('; ');
+
+    it('PWD-01 answers 202 with the same body for a known and an unknown email, and mails only the known one', async () => {
+      await signUp(app, { email: 'paula@example.com' });
+
+      const known = await forgot('paula@example.com').expect(
+        HttpStatus.ACCEPTED,
+      );
+      const unknown = await forgot('ghost@example.com').expect(
+        HttpStatus.ACCEPTED,
+      );
+
+      expect(known.body).toEqual({});
+      expect(unknown.body).toEqual(known.body);
+      const { mail, token, code } = await resetMail('paula@example.com');
+      const link = mail.link(/reset-password/);
+      expect(`${link.origin}${link.pathname}`).toBe(
+        'http://localhost:5173/reset-password',
+      );
+      expect(token).toMatch(/^[\w-]{20,}$/);
+      expect(code).toMatch(/^\d{6}$/);
+      expect(mailbox.filter({ to: 'ghost@example.com' })).toEqual([]);
+    });
+
+    it('PWD-01 answers 400 to a malformed email', async () => {
+      await forgot('not-an-email').expect(HttpStatus.BAD_REQUEST);
+    });
+
+    it('PWD-02 sets the new password with the emailed token; the old one fails with 401', async () => {
+      await signUp(app, { email: 'quim@example.com' });
+      await forgot('quim@example.com').expect(HttpStatus.ACCEPTED);
+      const { token } = await resetMail('quim@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ token, password: NEW_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      await login('quim@example.com', NEW_PASSWORD).expect(HttpStatus.OK);
+      await login('quim@example.com', TEST_PASSWORD).expect(
+        HttpStatus.UNAUTHORIZED,
+      );
+    });
+
+    it('PWD-03 sets the new password with the emailed code from the client that asked', async () => {
+      await signUp(app, { email: 'rita@example.com' });
+      const asked = await forgot('rita@example.com').expect(
+        HttpStatus.ACCEPTED,
+      );
+      const { code } = await resetMail('rita@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset-code')
+        .set('Cookie', cookiesOf(asked))
+        .send({ email: 'rita@example.com', code, password: NEW_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      await login('rita@example.com', NEW_PASSWORD).expect(HttpStatus.OK);
+    });
+
+    it('PWD-04 answers 400 "Invalid or expired token." to an unknown or used token and keeps the password', async () => {
+      await signUp(app, { email: 'sara@example.com' });
+      await forgot('sara@example.com').expect(HttpStatus.ACCEPTED);
+      const { token } = await resetMail('sara@example.com');
+      const reset = (resetToken: unknown, password: string) =>
+        request(app.getHttpServer())
+          .post('/auth/password/reset')
+          .send({ token: resetToken, password });
+
+      const unknown = await reset('unknown-token', NEW_PASSWORD).expect(
+        HttpStatus.BAD_REQUEST,
+      );
+      await reset(token, NEW_PASSWORD).expect(HttpStatus.NO_CONTENT);
+      const used = await reset(token, 'yet another password').expect(
+        HttpStatus.BAD_REQUEST,
+      );
+
+      expect(unknown.body.message).toBe('Invalid or expired token.');
+      expect(used.body.message).toBe('Invalid or expired token.');
+      await login('sara@example.com', NEW_PASSWORD).expect(HttpStatus.OK);
+    });
+
+    it('PWD-04 answers 400 to a token older than 1 hour and keeps the password', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const start = Date.now();
+        await signUp(app, { email: 'tom@example.com' });
+        await forgot('tom@example.com').expect(HttpStatus.ACCEPTED);
+        const { token } = await resetMail('tom@example.com');
+
+        vi.setSystemTime(start + 60 * 60_000 + 5_000);
+        const response = await request(app.getHttpServer())
+          .post('/auth/password/reset')
+          .send({ token, password: NEW_PASSWORD })
+          .expect(HttpStatus.BAD_REQUEST);
+
+        expect(response.body.message).toBe('Invalid or expired token.');
+        await login('tom@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('PWD-04 answers 400 to a code sent by another client, or a wrong code, and keeps the password', async () => {
+      await signUp(app, { email: 'uma@example.com' });
+      const asked = await forgot('uma@example.com').expect(HttpStatus.ACCEPTED);
+      const { code } = await resetMail('uma@example.com');
+
+      const otherClient = await request(app.getHttpServer())
+        .post('/auth/password/reset-code')
+        .send({ email: 'uma@example.com', code, password: NEW_PASSWORD })
+        .expect(HttpStatus.BAD_REQUEST);
+      const wrongCode = await request(app.getHttpServer())
+        .post('/auth/password/reset-code')
+        .set('Cookie', cookiesOf(asked))
+        .send({
+          email: 'uma@example.com',
+          code: code === '000000' ? '111111' : '000000',
+          password: NEW_PASSWORD,
+        })
+        .expect(HttpStatus.BAD_REQUEST);
+
+      expect(otherClient.body.message).toBe('Invalid or expired token.');
+      expect(wrongCode.body.message).toBe('Invalid or expired token.');
+      await login('uma@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
+    });
+
+    it('PWD-05 answers 400 to a too-short new password, keeps the password, and the token still works', async () => {
+      await signUp(app, { email: 'vera@example.com' });
+      await forgot('vera@example.com').expect(HttpStatus.ACCEPTED);
+      const { token } = await resetMail('vera@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ token, password: 'short' })
+        .expect(HttpStatus.BAD_REQUEST);
+      await login('vera@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ token, password: NEW_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+    });
+
+    it('PWD-06 refuses every refresh token the user held before the reset', async () => {
+      const { refreshToken } = await signUp(app, { email: 'wil@example.com' });
+      const other = await login('wil@example.com', TEST_PASSWORD).expect(
+        HttpStatus.OK,
+      );
+      await forgot('wil@example.com').expect(HttpStatus.ACCEPTED);
+      const { token } = await resetMail('wil@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ token, password: NEW_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      for (const held of [refreshToken, other.body.refreshToken]) {
+        await request(app.getHttpServer())
+          .post('/auth/refresh')
+          .send({ refreshToken: held })
+          .expect(HttpStatus.UNAUTHORIZED);
+      }
+    });
+
+    it('PWD-07 verifies the email when a reset succeeds', async () => {
+      await signUp(app, { email: 'xana@example.com' });
+      await forgot('xana@example.com').expect(HttpStatus.ACCEPTED);
+      const { token } = await resetMail('xana@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ token, password: NEW_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      const fresh = await login('xana@example.com', NEW_PASSWORD).expect(
+        HttpStatus.OK,
+      );
+      const profile = await request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${fresh.body.accessToken}`)
+        .expect(HttpStatus.OK);
+      expect(profile.body.emailVerified).toBe(true);
+    });
+
+    it('PWD-07 verifies the email when a reset by code succeeds', async () => {
+      await signUp(app, { email: 'yuri@example.com' });
+      const asked = await forgot('yuri@example.com').expect(
+        HttpStatus.ACCEPTED,
+      );
+      const { code } = await resetMail('yuri@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset-code')
+        .set('Cookie', cookiesOf(asked))
+        .send({ email: 'yuri@example.com', code, password: NEW_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      const row = await prisma.user.findUnique({
+        where: { email: 'yuri@example.com' },
+      });
+      expect(row?.emailVerifiedAt).not.toBeNull();
+    });
+
+    it('MAIL-03 writes the account emails in Portuguese', async () => {
+      await signUp(app, { email: 'zeca@example.com' });
+      await forgot('zeca@example.com').expect(HttpStatus.ACCEPTED);
+
+      const { mail, code } = await resetMail('zeca@example.com');
+      await vi.waitFor(() => {
+        expect(
+          mailbox.filter({
+            to: 'zeca@example.com',
+            subject: 'Confirme seu e-mail',
+          }),
+        ).toHaveLength(1);
+      });
+      expect(mail.subject).toBe('Redefina sua senha');
+      expect(mail.text).toContain(
+        `Seu código para redefinir a senha é ${code}`,
+      );
+    });
+  });
+
   describe('token lifetimes', () => {
     afterEach(() => {
       vi.useRealTimers();

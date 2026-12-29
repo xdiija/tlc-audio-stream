@@ -12,10 +12,12 @@ import {
 import {
   CurrentUser,
   EmailVerificationService,
+  PasswordResetError,
+  PasswordResetService,
   Public,
   TokenService,
 } from '@nestjs/authentication';
-import type { AuthUser } from '@src/core/entity/user.entity.js';
+import { type AuthUser, UserEntity } from '@src/core/entity/user.entity.js';
 import { EmailAlreadyVerifiedException } from '@src/core/exception/email-already-verified.exception.js';
 import { InvalidEmailTokenException } from '@src/core/exception/invalid-email-token.exception.js';
 import { EmailAlreadyRegisteredException } from '@src/core/exception/email-already-registered.exception.js';
@@ -34,6 +36,7 @@ export class AuthController {
     private readonly accountService: AccountService,
     private readonly tokenService: TokenService,
     private readonly emailVerificationService: EmailVerificationService,
+    private readonly passwordResetService: PasswordResetService,
   ) {}
 
   @Public()
@@ -112,6 +115,71 @@ export class AuthController {
       await this.accountService.resendVerification(user);
     } catch (error) {
       throw toHttpError(error);
+    }
+  }
+
+  /** The same answer for every well-formed email, whether or not it has an account (PWD-01). */
+  @Public()
+  @Post('password/forgot')
+  @HttpCode(HttpStatus.ACCEPTED)
+  forgotPassword(@Body() body: { email?: unknown } = {}): object {
+    try {
+      this.passwordResetService.request(UserEntity.normalizeEmail(body.email));
+    } catch (error) {
+      throw toHttpError(error);
+    }
+    return {};
+  }
+
+  /** The new password is checked before the token is touched, so a refused one keeps it usable. */
+  @Public()
+  @Post('password/reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async resetPassword(
+    @Body() body: { token?: unknown; password?: unknown } = {},
+  ): Promise<void> {
+    try {
+      const password = UserEntity.checkPassword(body.password);
+      const result =
+        typeof body.token === 'string'
+          ? await this.passwordResetService.reset(body.token, password)
+          : null;
+      if (!result) {
+        throw new InvalidEmailTokenException();
+      }
+    } catch (error) {
+      throw toHttpError(error);
+    }
+  }
+
+  /** Works only from the client that asked for the reset: it holds the transaction cookie. */
+  @Public()
+  @Post('password/reset-code')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async resetPasswordWithCode(
+    @Body() body: { email?: unknown; code?: unknown; password?: unknown } = {},
+  ): Promise<void> {
+    try {
+      const password = UserEntity.checkPassword(body.password);
+      const email = UserEntity.normalizeEmail(body.email);
+      const result =
+        typeof body.code === 'string'
+          ? await this.passwordResetService.resetWithCode(
+              email,
+              body.code,
+              password,
+            )
+          : null;
+      if (!result) {
+        throw new InvalidEmailTokenException();
+      }
+    } catch (error) {
+      // Another client's code is an invalid code too (PWD-04).
+      throw toHttpError(
+        error instanceof PasswordResetError
+          ? new InvalidEmailTokenException()
+          : error,
+      );
     }
   }
 }

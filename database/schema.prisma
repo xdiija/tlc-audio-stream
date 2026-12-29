@@ -89,3 +89,20 @@ model EmailToken {
   @@index([userId, purpose])
   @@index([expiresAt])
 }
+
+/// A code emailed with a password-reset link (`@nestjs/authentication`'s `magicLinkCodes` store).
+model ResetCode {
+  id        String   @id @db.VarChar
+  key       String   @db.VarChar
+  hash      String   @db.VarChar
+  linkId    String   @db.VarChar
+  purpose   String?  @db.VarChar
+  email     String   @db.VarChar
+  attempts  Int
+  createdAt DateTime @db.Timestamp(6)
+  expiresAt DateTime @db.Timestamp(6)
+
+  @@index([key])
+  @@index([email, purpose])
+  @@index([expiresAt])
+}

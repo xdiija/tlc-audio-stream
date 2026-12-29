@@ -20,6 +20,10 @@ export function createAuthenticationOptions(
     refreshToken: { ttl: '30d', absoluteTtl: '30d' },
     // The front-end page receives `?token=…` and POSTs it to /auth/verify-email (VER-01).
     emailVerification: { url: `${frontendUrl}/verify-email` },
+    // A link to the front-end, plus a 6-digit code usable straight on the API (PWD-01, PWD-03).
+    passwordReset: { url: `${frontendUrl}/reset-password`, code: true },
+    // The code flow refuses other origins: the front-end is allowed.
+    session: { trustedOrigins: [frontendUrl] },
     ...(logN && { password: { logN: Number(logN) } }),
     allowInMemoryStorage: false,
   };

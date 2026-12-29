@@ -7,6 +7,7 @@ import { StorageModule } from '@nestjs/storage';
 import { createAuthenticationOptions } from './auth/auth.config.js';
 import { AuthStorageRegistrar } from './auth/auth-storage.registrar.js';
 import { AppEmailVerificationHandler } from './auth/email-verification.handler.js';
+import { AppPasswordResetHandler } from './auth/password-reset.handler.js';
 import { JwtAuth } from './auth/jwt-auth.provider.js';
 import { AccountService } from './core/service/account.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
@@ -20,6 +21,7 @@ import { PrismaService } from './persistence/prisma/prisma.service.js';
 import { AccountMailer } from './mail/account.mailer.js';
 import { createMailOptions } from './mail/mail.config.js';
 import { PrismaEmailTokenStore } from './persistence/auth-store/prisma-email-token.store.js';
+import { PrismaResetCodeStore } from './persistence/auth-store/prisma-reset-code.store.js';
 import { PrismaRefreshTokenStore } from './persistence/auth-store/prisma-refresh-token.store.js';
 import { AudioRepository } from './persistence/repository/audio.repository.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
@@ -75,8 +77,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     UserRepository,
     PrismaRefreshTokenStore,
     PrismaEmailTokenStore,
+    PrismaResetCodeStore,
     AccountMailer,
     AppEmailVerificationHandler,
+    AppPasswordResetHandler,
     AuthStorageRegistrar,
     JwtAuth,
     AccountService,

@@ -39,7 +39,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - e2e overrides `MailTransport` with `InMemoryMailTransport`.
   - The auth helper now verifies its user.
   Gate also runs: the same `track-upload` / `audio-streaming` line as S1.
-- [ ] **S6** Password reset by link and by code - PWD-01, PWD-02, PWD-03, PWD-04, PWD-05, PWD-06, PWD-07, MAIL-03
+- [x] **S6** Password reset by link and by code - PWD-01, PWD-02, PWD-03, PWD-04, PWD-05, PWD-06, PWD-07, MAIL-03
   Where:
   - Migration `reset_codes`: `ResetCode`.
   - `src/persistence/auth-store/prisma-reset-code.store.ts` with its contract test (`codePurposes: true`, `maxPending: 5`).

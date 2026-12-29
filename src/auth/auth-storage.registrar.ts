@@ -4,6 +4,7 @@ import {
   InMemorySessionStore,
 } from '@nestjs/authentication';
 import { PrismaEmailTokenStore } from '@src/persistence/auth-store/prisma-email-token.store.js';
+import { PrismaResetCodeStore } from '@src/persistence/auth-store/prisma-reset-code.store.js';
 import { PrismaRefreshTokenStore } from '@src/persistence/auth-store/prisma-refresh-token.store.js';
 
 /**
@@ -16,10 +17,12 @@ export class AuthStorageRegistrar {
     storage: AuthenticationStorage,
     refreshTokens: PrismaRefreshTokenStore,
     emailTokens: PrismaEmailTokenStore,
+    magicLinkCodes: PrismaResetCodeStore,
   ) {
     storage.registerSource({
       refreshTokens,
       emailTokens,
+      magicLinkCodes,
       // The app creates no sessions; the contract is still required in production.
       sessions: new InMemorySessionStore(),
     });

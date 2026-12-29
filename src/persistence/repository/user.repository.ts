@@ -60,6 +60,7 @@ export class UserRepository {
       this.prisma.refreshToken.deleteMany(),
       this.prisma.revokedRefreshFamily.deleteMany(),
       this.prisma.emailToken.deleteMany(),
+      this.prisma.resetCode.deleteMany(),
       this.model.deleteMany(),
     ]);
   }
