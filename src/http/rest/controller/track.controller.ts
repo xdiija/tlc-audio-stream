@@ -56,6 +56,16 @@ export class TrackController {
     private readonly mediaLinkSigner: MediaLinkSigner,
   ) {}
 
+  /** One of the user's tracks (LIB-05). */
+  @Get(':id')
+  @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
+  async getTrack(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<TrackResponseDto> {
+    return this.toTrackResponse(await this.ownTrack(user, id));
+  }
+
   /** The signed-in user's tracks, newest first (LIB-01, LIB-02). */
   @Get()
   @UseInterceptors(new RestResponseInterceptor(TrackListResponseDto))
@@ -63,8 +73,7 @@ export class TrackController {
     @CurrentUser() user: AuthUser,
     @Query() query: { page?: unknown; limit?: unknown },
   ): Promise<TrackListResponseDto> {
-    const page = query.page === undefined ? 1 : Number(query.page);
-    const limit = query.limit === undefined ? 20 : Number(query.limit);
+    const { page, limit } = parsePage(query);
     const { items, total } = await this.trackManagementService.listTracks(
       user.id,
       page,
@@ -193,4 +202,33 @@ export class TrackController {
       );
     }
   }
+}
+
+/**
+ * `page` and `limit` from the query string: each, when sent, one string of digits, with
+ * `page >= 1` and `limit` from 1 to 100; otherwise 400 (LIB-03). `page` has no upper bound: a
+ * page past the end is an empty one (LIB-04).
+ */
+function parsePage(query: { page?: unknown; limit?: unknown }): {
+  page: number;
+  limit: number;
+} {
+  const page = parseDigits(query.page, 1);
+  if (page === undefined || page < 1) {
+    throw new BadRequestException('page must be an integer of at least 1.');
+  }
+  const limit = parseDigits(query.limit, 20);
+  if (limit === undefined || limit < 1 || limit > 100) {
+    throw new BadRequestException('limit must be an integer from 1 to 100.');
+  }
+  return { page, limit };
+}
+
+function parseDigits(value: unknown, fallback: number): number | undefined {
+  if (value === undefined) {
+    return fallback;
+  }
+  return typeof value === 'string' && /^\d+$/.test(value)
+    ? Number(value)
+    : undefined;
 }

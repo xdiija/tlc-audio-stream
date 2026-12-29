@@ -20,7 +20,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   Gate also runs: `yarn vitest run --config ./vitest.config.e2e.ts src/__test__/track-upload.e2e-spec.ts --reporter=verbose`
 - [x] **S2** Play and show the cover through `/media` - LINK-01, LINK-02, LINK-03, LINK-06, LINK-07
   Where: `MediaLinkSigner.verify`, `src/http/rest/controller/media.controller.ts`, `TrackManagementService.resolveMedia`, `MediaStorageService.serve` (disposition and filename), `GET /tracks/:id/stream-url`, `MediaLinkResponseDto`. Unit tests for the signer (edited last character, inserted `*`, expiry by fake `Date`).
-- [ ] **S3** Track detail, not-found, pagination bounds and the verified-email rule on every route - LIB-03, LIB-04, LIB-05, LIB-06, LIB-07
+- [x] **S3** Track detail, not-found, pagination bounds and the verified-email rule on every route - LIB-03, LIB-04, LIB-05, LIB-06, LIB-07
   Where: `parsePage`, `GET /tracks/:id`, `TrackNotFoundException`, `TrackRepository.findForOwner`; LIB-04 includes a 20-digit `page`.
 - [ ] **S4** Download with the track's file name - LINK-04, LINK-05
   Where: `GET /tracks/:id/download-url`, `TrackEntity.downloadFileName()` with its unit test.

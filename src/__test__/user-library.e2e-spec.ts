@@ -3,7 +3,7 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
-import { signedInUser } from '@src/__test__/support/auth.js';
+import { signedInUser, signUp } from '@src/__test__/support/auth.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { AppModule } from '@src/app.module.js';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
@@ -441,5 +441,142 @@ describe('User library (e2e)', () => {
         expect(response.headers['content-type']).toMatch(/^application\/json/);
       }
     });
+  });
+
+  describe('pagination, detail and access', () => {
+    it.each([
+      ['page=0', 'page must be an integer of at least 1.'],
+      ['page=-1', 'page must be an integer of at least 1.'],
+      ['page=1.5', 'page must be an integer of at least 1.'],
+      ['page=abc', 'page must be an integer of at least 1.'],
+      ['page=', 'page must be an integer of at least 1.'],
+      ['page=1&page=2', 'page must be an integer of at least 1.'],
+      ['limit=0', 'limit must be an integer from 1 to 100.'],
+      ['limit=101', 'limit must be an integer from 1 to 100.'],
+      ['limit=500', 'limit must be an integer from 1 to 100.'],
+      ['limit=abc', 'limit must be an integer from 1 to 100.'],
+      ['limit=2.5', 'limit must be an integer from 1 to 100.'],
+    ])('LIB-03 answers 400 to %s', async (query, message) => {
+      const a = await signedInUser(app);
+      await savedTrack(a.user.id, 'Mine', { cover: false });
+
+      const response = await a.api
+        .get(`/tracks?${query}`)
+        .expect(HttpStatus.BAD_REQUEST);
+
+      expect(response.body.message).toBe(message);
+      expect(response.body.items).toBeUndefined();
+    });
+
+    it('LIB-03 accepts limit=1 and limit=100, the bounds', async () => {
+      const a = await signedInUser(app);
+      await savedTrack(a.user.id, 'One', { cover: false });
+      await savedTrack(a.user.id, 'Two', { cover: false });
+
+      const one = await a.api.get('/tracks?limit=1').expect(HttpStatus.OK);
+      const hundred = await a.api
+        .get('/tracks?limit=100')
+        .expect(HttpStatus.OK);
+
+      expect(one.body.items).toHaveLength(1);
+      expect(hundred.body.items).toHaveLength(2);
+      expect(hundred.body.limit).toBe(100);
+    });
+
+    it('LIB-04 answers a page past the end with no items and the total', async () => {
+      const a = await signedInUser(app);
+      for (let i = 0; i < 3; i++) {
+        await savedTrack(a.user.id, `Track ${i}`, { cover: false });
+      }
+
+      const second = await a.api
+        .get('/tracks?page=2&limit=2')
+        .expect(HttpStatus.OK);
+      const past = await a.api
+        .get('/tracks?page=3&limit=2')
+        .expect(HttpStatus.OK);
+
+      expect(second.body.items).toHaveLength(1);
+      expect(past.body).toEqual({ items: [], page: 3, limit: 2, total: 3 });
+    });
+
+    it('LIB-04 answers a 20-digit page with no items and the total, not an error', async () => {
+      const a = await signedInUser(app);
+      await savedTrack(a.user.id, 'Mine', { cover: false });
+
+      const response = await a.api
+        .get('/tracks?page=12345678901234567890&limit=20')
+        .expect(HttpStatus.OK);
+
+      expect(response.body.items).toEqual([]);
+      expect(response.body.total).toBe(1);
+    });
+
+    it('LIB-05 answers GET /tracks/:id with the user’s track', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+
+      const response = await a.api
+        .get(`/tracks/${track.getId()}`)
+        .expect(HttpStatus.OK);
+
+      expect(response.body).toEqual({
+        id: track.getId(),
+        title: 'Mine',
+        artist: 'Nobody',
+        duration: 1,
+        audio: { id: track.getAudio().getId(), sizeInKb: 17 },
+        cover: {
+          id: track.getCover()!.getId(),
+          url: expect.stringMatching(MEDIA_LINK),
+        },
+        createdAt: track.getCreatedAt().toISOString(),
+        updatedAt: track.getUpdatedAt().toISOString(),
+      });
+    });
+
+    it.each(['', '/stream-url'])(
+      'LIB-06 answers GET /tracks/:id%s for another user’s track exactly as for a missing one',
+      async (suffix) => {
+        const a = await signedInUser(app);
+        const b = await signedInUser(app);
+        const theirs = await savedTrack(b.user.id, 'Theirs');
+
+        const foreign = await a.api
+          .get(`/tracks/${theirs.getId()}${suffix}`)
+          .expect(HttpStatus.NOT_FOUND);
+        const missing = await a.api
+          .get(`/tracks/${randomUUID()}${suffix}`)
+          .expect(HttpStatus.NOT_FOUND);
+
+        expect(foreign.body).toEqual({
+          message: 'Track not found.',
+          error: 'Not Found',
+          statusCode: 404,
+        });
+        expect(missing.body).toEqual(foreign.body);
+      },
+    );
+
+    it.each([
+      '/tracks',
+      `/tracks/${randomUUID()}`,
+      `/tracks/${randomUUID()}/stream-url`,
+    ])(
+      'LIB-07 answers GET %s with 403 email_unverified to an unverified user and 401 without a token',
+      async (route) => {
+        const { accessToken } = await signUp(app);
+
+        const unverified = await request(app.getHttpServer())
+          .get(route)
+          .set('Authorization', `Bearer ${accessToken}`)
+          .expect(HttpStatus.FORBIDDEN);
+        await request(app.getHttpServer())
+          .get(route)
+          .expect(HttpStatus.UNAUTHORIZED);
+
+        expect(unverified.body.errorCode).toBe('email_unverified');
+      },
+    );
   });
 });
