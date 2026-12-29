@@ -8,6 +8,7 @@ export function createAuthenticationOptions(
   config: ConfigService,
 ): AuthenticationModuleOptions {
   const logN = config.get<string>('AUTH_PASSWORD_LOG_N');
+  const frontendUrl = config.getOrThrow<string>('FRONTEND_URL');
   return {
     accessToken: {
       key: config.getOrThrow<string>('JWT_SECRET'),
@@ -17,6 +18,8 @@ export function createAuthenticationOptions(
     },
     // A family lives 30 days however often it rotates (AUTH-15).
     refreshToken: { ttl: '30d', absoluteTtl: '30d' },
+    // The front-end page receives `?token=…` and POSTs it to /auth/verify-email (VER-01).
+    emailVerification: { url: `${frontendUrl}/verify-email` },
     ...(logN && { password: { logN: Number(logN) } }),
     allowInMemoryStorage: false,
   };

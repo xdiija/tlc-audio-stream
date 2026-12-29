@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { randomUUID } from 'crypto';
 import request from 'supertest';
 
@@ -26,9 +27,13 @@ export async function signUp(
   };
 }
 
-/** A supertest agent that sends a new user's bearer token on every request. */
+/**
+ * A supertest agent that sends a new user's bearer token on every request. The user's email is
+ * verified, as the track routes require (VER-05).
+ */
 export async function signedInAgent(app: INestApplication) {
-  const { accessToken } = await signUp(app);
+  const { user, accessToken } = await signUp(app);
+  await app.get(UserRepository).markVerified(user.id, user.email);
   return request
     .agent(app.getHttpServer())
     .set('Authorization', `Bearer ${accessToken}`);

@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MailModule } from '@nestjs/mail';
 import { createObserveModule } from '@nestjs/observe';
 import { StorageModule } from '@nestjs/storage';
 import { createAuthenticationOptions } from './auth/auth.config.js';
 import { AuthStorageRegistrar } from './auth/auth-storage.registrar.js';
+import { AppEmailVerificationHandler } from './auth/email-verification.handler.js';
 import { JwtAuth } from './auth/jwt-auth.provider.js';
 import { AccountService } from './core/service/account.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
@@ -15,6 +17,9 @@ import { MeController } from './http/rest/controller/me.controller.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
 import { TrackController } from './http/rest/controller/track.controller.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
+import { AccountMailer } from './mail/account.mailer.js';
+import { createMailOptions } from './mail/mail.config.js';
+import { PrismaEmailTokenStore } from './persistence/auth-store/prisma-email-token.store.js';
 import { PrismaRefreshTokenStore } from './persistence/auth-store/prisma-refresh-token.store.js';
 import { AudioRepository } from './persistence/repository/audio.repository.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
@@ -33,6 +38,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthenticationModule.forRootAsync({
       inject: [ConfigService],
       useFactory: createAuthenticationOptions,
+    }),
+    // Account emails over SMTP (Mailpit in development), see src/mail.
+    MailModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: createMailOptions,
     }),
     // Audio files and covers live in MinIO (S3-compatible), see persistence/storage.
     StorageModule.forRootAsync({
@@ -64,6 +74,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     TrackManagementService,
     UserRepository,
     PrismaRefreshTokenStore,
+    PrismaEmailTokenStore,
+    AccountMailer,
+    AppEmailVerificationHandler,
     AuthStorageRegistrar,
     JwtAuth,
     AccountService,

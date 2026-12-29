@@ -74,3 +74,18 @@ model RevokedRefreshFamily {
   familyExpiresAt DateTime? @db.Timestamp(6)
   revokedAt       DateTime  @default(now()) @db.Timestamp(6)
 }
+
+/// A password-reset or email-verification token of `@nestjs/authentication`, stored by its SHA-256.
+/// `userId` has no foreign key, for the same reason as `RefreshToken`.
+model EmailToken {
+  id          String   @id @db.VarChar
+  purpose     String   @db.VarChar
+  userId      String   @db.VarChar
+  email       String   @db.VarChar
+  fingerprint String?  @db.VarChar
+  createdAt   DateTime @db.Timestamp(6)
+  expiresAt   DateTime @db.Timestamp(6)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}

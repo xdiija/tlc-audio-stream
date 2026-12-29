@@ -10,6 +10,10 @@ export default defineConfig({
       JWT_SECRET: 'test-secret-that-is-at-least-32-bytes-long',
       FRONTEND_URL: 'http://localhost:5173',
       AUTH_PASSWORD_LOG_N: '10',
+      // Overridden by an InMemoryMailTransport in the e2e tests: nothing is sent.
+      SMTP_HOST: 'localhost',
+      SMTP_PORT: '1025',
+      MAIL_FROM: 'fakeSpotify <no-reply@fakespotify.local>',
     },
     include: ['**/*.e2e-spec.ts'],
     // The e2e files share one database and clear it after each test: run them one at a time.

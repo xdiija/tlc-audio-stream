@@ -1,5 +1,6 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
@@ -39,6 +40,9 @@ describe('MediaPlayerController (e2e)', () => {
     })
       .overrideProvider(STORAGE_MODULE_OPTIONS)
       .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
+      // Sign-ups send a verification email: kept in memory, never sent.
+      .overrideProvider(MailTransport)
+      .useValue(new InMemoryMailTransport())
       .compile();
 
     app = module.createNestApplication();

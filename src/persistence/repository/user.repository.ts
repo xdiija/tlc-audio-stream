@@ -45,11 +45,21 @@ export class UserRepository {
     });
   }
 
+  /** Marks the address verified only while it is still the user's: one conditional update. */
+  async markVerified(id: string, email: string): Promise<boolean> {
+    const { count } = await this.model.updateMany({
+      where: { id, email },
+      data: { emailVerifiedAt: new Date(), updatedAt: new Date() },
+    });
+    return count === 1;
+  }
+
   /** Deletes every user and every stored token (tests). */
   async clear(): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.refreshToken.deleteMany(),
       this.prisma.revokedRefreshFamily.deleteMany(),
+      this.prisma.emailToken.deleteMany(),
       this.model.deleteMany(),
     ]);
   }

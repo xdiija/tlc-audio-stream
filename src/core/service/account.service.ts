@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import {
+  EmailVerificationService,
   PasswordHasher,
   TokenService,
   type TokenPair,
 } from '@nestjs/authentication';
 import { Prisma } from '@prisma/client';
 import { type AuthUser, UserEntity } from '@src/core/entity/user.entity.js';
+import { EmailAlreadyVerifiedException } from '@src/core/exception/email-already-verified.exception.js';
 import { EmailAlreadyRegisteredException } from '@src/core/exception/email-already-registered.exception.js';
 import { InvalidAccountException } from '@src/core/exception/invalid-account.exception.js';
 import { InvalidCredentialsException } from '@src/core/exception/invalid-credentials.exception.js';
@@ -25,6 +27,7 @@ export class AccountService {
     private readonly userRepository: UserRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly tokenService: TokenService,
+    private readonly emailVerificationService: EmailVerificationService,
   ) {}
 
   /**
@@ -63,6 +66,11 @@ export class AccountService {
       }
       throw error;
     }
+    // The handler starts the mail without awaiting it: SMTP never holds up the sign-up.
+    await this.emailVerificationService.send({
+      id: user.getId(),
+      email: user.getEmail(),
+    });
     const tokens = (await this.tokenService.issue(user.getId())) as TokenPair;
     return { user: user.serialize(), tokens };
   }
@@ -93,6 +101,14 @@ export class AccountService {
       );
     }
     return (await this.tokenService.issue(user.getId())) as TokenPair;
+  }
+
+  /** Emails a new verification link; throws `EmailAlreadyVerifiedException` when there is no need. */
+  async resendVerification(user: AuthUser): Promise<void> {
+    if (user.emailVerified) {
+      throw new EmailAlreadyVerifiedException();
+    }
+    await this.emailVerificationService.send(user);
   }
 
   /** The account of an email as typed, or `null` for no account and for a malformed email. */

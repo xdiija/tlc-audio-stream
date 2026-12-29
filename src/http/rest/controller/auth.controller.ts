@@ -9,7 +9,15 @@ import {
   Post,
   UseInterceptors,
 } from '@nestjs/common';
-import { Public, TokenService } from '@nestjs/authentication';
+import {
+  CurrentUser,
+  EmailVerificationService,
+  Public,
+  TokenService,
+} from '@nestjs/authentication';
+import type { AuthUser } from '@src/core/entity/user.entity.js';
+import { EmailAlreadyVerifiedException } from '@src/core/exception/email-already-verified.exception.js';
+import { InvalidEmailTokenException } from '@src/core/exception/invalid-email-token.exception.js';
 import { EmailAlreadyRegisteredException } from '@src/core/exception/email-already-registered.exception.js';
 import { InvalidAccountException } from '@src/core/exception/invalid-account.exception.js';
 import { InvalidCredentialsException } from '@src/core/exception/invalid-credentials.exception.js';
@@ -25,6 +33,7 @@ export class AuthController {
   constructor(
     private readonly accountService: AccountService,
     private readonly tokenService: TokenService,
+    private readonly emailVerificationService: EmailVerificationService,
   ) {}
 
   @Public()
@@ -79,17 +88,49 @@ export class AuthController {
       await this.tokenService.revoke(body.refreshToken);
     }
   }
+
+  @Public()
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  async verifyEmail(
+    @Body() body: { token?: unknown } = {},
+  ): Promise<{ emailVerified: true }> {
+    const verified =
+      typeof body.token === 'string'
+        ? await this.emailVerificationService.verify(body.token)
+        : null;
+    if (!verified) {
+      throw toHttpError(new InvalidEmailTokenException());
+    }
+    return { emailVerified: true };
+  }
+
+  @Post('verify-email/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async resendVerification(@CurrentUser() user: AuthUser): Promise<void> {
+    try {
+      await this.accountService.resendVerification(user);
+    } catch (error) {
+      throw toHttpError(error);
+    }
+  }
 }
 
 /** Maps the account domain errors to their HTTP answers; anything else passes through. */
 function toHttpError(error: unknown): unknown {
-  if (error instanceof InvalidAccountException) {
+  if (
+    error instanceof InvalidAccountException ||
+    error instanceof InvalidEmailTokenException
+  ) {
     return new BadRequestException(error.message);
   }
   if (error instanceof InvalidCredentialsException) {
     return new UnauthorizedException(error.message);
   }
-  if (error instanceof EmailAlreadyRegisteredException) {
+  if (
+    error instanceof EmailAlreadyRegisteredException ||
+    error instanceof EmailAlreadyVerifiedException
+  ) {
     return new ConflictException(error.message);
   }
   return error;

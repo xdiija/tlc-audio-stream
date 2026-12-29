@@ -1,10 +1,12 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { TokenService } from '@nestjs/authentication';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
 import { signUp, TEST_PASSWORD } from '@src/__test__/support/auth.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
+import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import request from 'supertest';
@@ -14,11 +16,14 @@ describe('Accounts (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const disk = new InMemoryDisk();
+  const mailbox = new InMemoryMailTransport();
 
   beforeAll(async () => {
     module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(STORAGE_MODULE_OPTIONS)
       .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
+      .overrideProvider(MailTransport)
+      .useValue(mailbox)
       .compile();
     app = module.createNestApplication();
     await app.init();
@@ -26,8 +31,10 @@ describe('Accounts (e2e)', () => {
   });
 
   afterEach(async () => {
+    await module.get(TrackRepository).clear();
     await module.get(UserRepository).clear();
     disk.clear();
+    mailbox.clear();
   });
 
   afterAll(async () => {
@@ -303,6 +310,158 @@ describe('Accounts (e2e)', () => {
     });
   });
 
+  describe('email verification', () => {
+    /** Mail is sent without being awaited: wait until it is in the mailbox. */
+    async function mailTo(email: string, count = 1) {
+      await vi.waitFor(() => {
+        expect(mailbox.filter({ to: email })).toHaveLength(count);
+      });
+      return mailbox.filter({ to: email })[count - 1];
+    }
+    async function tokenFor(email: string, count = 1) {
+      const mail = await mailTo(email, count);
+      return mail.link(/verify-email/).searchParams.get('token');
+    }
+    const verify = (token: unknown) =>
+      request(app.getHttpServer()).post('/auth/verify-email').send({ token });
+    const me = (accessToken: string) =>
+      request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${accessToken}`);
+
+    it('VER-01 emails the new address a link to FRONTEND_URL/verify-email with a token', async () => {
+      await signUp(app, { email: 'iris@example.com' });
+
+      const mail = await mailTo('iris@example.com');
+      const link = mail.link(/verify-email/);
+      expect(`${link.origin}${link.pathname}`).toBe(
+        'http://localhost:5173/verify-email',
+      );
+      expect(link.searchParams.get('token')).toMatch(/^[\w-]{20,}$/);
+      expect(mail.text).toContain(link.href);
+    });
+
+    it('VER-02 verifies the email with the emailed token', async () => {
+      const { accessToken } = await signUp(app, { email: 'joao@example.com' });
+
+      const response = await verify(await tokenFor('joao@example.com')).expect(
+        HttpStatus.OK,
+      );
+
+      expect(response.body).toEqual({ emailVerified: true });
+      const profile = await me(accessToken).expect(HttpStatus.OK);
+      expect(profile.body.emailVerified).toBe(true);
+    });
+
+    it('VER-03 answers 400 "Invalid or expired token." to a used token and changes nothing', async () => {
+      await signUp(app, { email: 'kai@example.com' });
+      const token = await tokenFor('kai@example.com');
+      await verify(token).expect(HttpStatus.OK);
+
+      const response = await verify(token).expect(HttpStatus.BAD_REQUEST);
+
+      expect(response.body.message).toBe('Invalid or expired token.');
+    });
+
+    it('VER-03 answers 400 to an unknown token', async () => {
+      const response = await verify('unknown-token').expect(
+        HttpStatus.BAD_REQUEST,
+      );
+      expect(response.body.message).toBe('Invalid or expired token.');
+      await verify(undefined).expect(HttpStatus.BAD_REQUEST);
+    });
+
+    it('VER-03 answers 400 to a token older than 24 hours and leaves the email unverified', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const start = Date.now();
+        const { accessToken } = await signUp(app, { email: 'lia@example.com' });
+        const token = await tokenFor('lia@example.com');
+
+        vi.setSystemTime(start + 24 * 60 * 60_000 + 5_000);
+        const response = await verify(token).expect(HttpStatus.BAD_REQUEST);
+
+        expect(response.body.message).toBe('Invalid or expired token.');
+        vi.setSystemTime(start);
+        const profile = await me(accessToken).expect(HttpStatus.OK);
+        expect(profile.body.emailVerified).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('VER-04 answers 202 to a resend and emails a new link that works', async () => {
+      const { accessToken } = await signUp(app, { email: 'max@example.com' });
+      await mailTo('max@example.com');
+
+      await request(app.getHttpServer())
+        .post('/auth/verify-email/resend')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(HttpStatus.ACCEPTED);
+
+      const second = await tokenFor('max@example.com', 2);
+      await verify(second).expect(HttpStatus.OK);
+    });
+
+    it('VER-04 answers 409 "Email already verified." and sends nothing once verified', async () => {
+      const { accessToken } = await signUp(app, { email: 'nina@example.com' });
+      await verify(await tokenFor('nina@example.com')).expect(HttpStatus.OK);
+
+      const response = await request(app.getHttpServer())
+        .post('/auth/verify-email/resend')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(HttpStatus.CONFLICT);
+
+      expect(response.body.message).toBe('Email already verified.');
+      expect(mailbox.filter({ to: 'nina@example.com' })).toHaveLength(1);
+    });
+
+    it('VER-05 answers POST /tracks of an unverified user with 403 email_unverified and stores no file', async () => {
+      const { accessToken } = await signUp(app);
+
+      const response = await request(app.getHttpServer())
+        .post('/tracks')
+        .set('Authorization', `Bearer ${accessToken}`)
+        // Small (a real 1 s MP3): the answer comes before a large body would finish uploading.
+        // Uploaded by a verified user it would be stored: only the guard keeps it out.
+        .attach('audio', './test/fixtures/short.mp3', {
+          contentType: 'audio/mpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.FORBIDDEN);
+
+      expect(response.body.errorCode).toBe('email_unverified');
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('VER-05 answers GET /stream of an unverified user with 403 email_unverified', async () => {
+      const { accessToken } = await signUp(app);
+
+      const response = await request(app.getHttpServer())
+        .get('/stream/45705b56-a47f-4869-b736-8f6626c940f8')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(HttpStatus.FORBIDDEN);
+
+      expect(response.body.errorCode).toBe('email_unverified');
+    });
+
+    it('VER-05 lets the user upload once the email is verified', async () => {
+      const { accessToken } = await signUp(app, { email: 'olga@example.com' });
+      await verify(await tokenFor('olga@example.com')).expect(HttpStatus.OK);
+
+      await request(app.getHttpServer())
+        .post('/tracks')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('audio', './test/fixtures/sample.mp3', {
+          contentType: 'audio/mpeg',
+        })
+        .field('title', 'Silence')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.CREATED);
+    });
+  });
+
   describe('token lifetimes', () => {
     afterEach(() => {
       vi.useRealTimers();
@@ -411,7 +570,7 @@ describe('Accounts (e2e)', () => {
     it('AUTH-16 answers POST /tracks without a token with 401 and stores no file', async () => {
       await request(app.getHttpServer())
         .post('/tracks')
-        .attach('audio', './test/fixtures/sample.mp3', {
+        .attach('audio', './test/fixtures/short.mp3', {
           contentType: 'audio/mpeg',
         })
         .field('title', 'Silence')
