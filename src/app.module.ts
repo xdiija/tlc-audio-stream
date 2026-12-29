@@ -16,7 +16,7 @@ import { throttlerOptions } from './auth/throttler.config.js';
 import { AccountService } from './core/service/account.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
-import { OBSERVE_SERVICE_ID } from './observe.config.js';
+import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MeController } from './http/rest/controller/me.controller.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
@@ -65,6 +65,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: OBSERVE_SERVICE_ID,
+      // Request bodies are not captured (Observe's default); these keys are masked wherever they appear.
+      redaction: { keys: OBSERVE_REDACTED_KEYS },
     }),
   ],
   controllers: [

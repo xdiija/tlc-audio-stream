@@ -56,7 +56,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - `AccountThrottlerGuard` on `login`, `forgot`, `resetCode` and `resendVerification`.
   - Every e2e file resets a `ResettableThrottlerStorage` between tests.
   Gate also runs: the whole e2e suite (every file now shares the IP limit).
-- [ ] **S9** Nothing leaks, nobody acts as another; production boot - SEC-01, SEC-02, SEC-03
+- [x] **S9** Nothing leaks, nobody acts as another; production boot - SEC-01, SEC-02, SEC-03
   Where:
   - `src/__test__/account-security.e2e-spec.ts`: every route of the spec, with two users. It scans each body for the password and `$scrypt$`, and spies on `Logger` and `console`.
   - Observe `redaction.keys`.
