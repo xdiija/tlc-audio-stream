@@ -716,6 +716,133 @@ describe('Accounts (e2e)', () => {
     });
   });
 
+  describe('PUT /me/password and DELETE /me', () => {
+    const NEW_PASSWORD = 'a brand new password';
+    const login = (email: string, password: string) =>
+      request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password });
+    const refresh = (refreshToken: string) =>
+      request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
+    const changePassword = (accessToken: string, body: object) =>
+      request(app.getHttpServer())
+        .put('/me/password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(body);
+    const deleteMe = (accessToken: string, body: object) =>
+      request(app.getHttpServer())
+        .delete('/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(body);
+
+    it('PWD-08 changes the password, answers a new pair, and refuses every refresh token held before', async () => {
+      const { accessToken, refreshToken } = await signUp(app, {
+        email: 'alan@example.com',
+      });
+      const laptop = await login('alan@example.com', TEST_PASSWORD).expect(
+        HttpStatus.OK,
+      );
+
+      const response = await changePassword(accessToken, {
+        currentPassword: TEST_PASSWORD,
+        newPassword: NEW_PASSWORD,
+      }).expect(HttpStatus.OK);
+
+      expect(response.body).toEqual({
+        accessToken: expect.any(String),
+        refreshToken: expect.any(String),
+        expiresIn: 900,
+      });
+      await login('alan@example.com', NEW_PASSWORD).expect(HttpStatus.OK);
+      await login('alan@example.com', TEST_PASSWORD).expect(
+        HttpStatus.UNAUTHORIZED,
+      );
+      await refresh(refreshToken).expect(HttpStatus.UNAUTHORIZED);
+      await refresh(laptop.body.refreshToken).expect(HttpStatus.UNAUTHORIZED);
+      await refresh(response.body.refreshToken).expect(HttpStatus.OK);
+    });
+
+    it('AUTH-03 answers 400 to a new password outside 8 to 128 characters and keeps the password', async () => {
+      const { accessToken } = await signUp(app, { email: 'bela@example.com' });
+
+      await changePassword(accessToken, {
+        currentPassword: TEST_PASSWORD,
+        newPassword: 'short',
+      }).expect(HttpStatus.BAD_REQUEST);
+
+      await login('bela@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
+    });
+
+    it('PWD-09 answers 403 "Current password is incorrect." and keeps the password and the tokens', async () => {
+      const { accessToken, refreshToken } = await signUp(app, {
+        email: 'caio@example.com',
+      });
+
+      const response = await changePassword(accessToken, {
+        currentPassword: 'not my password',
+        newPassword: NEW_PASSWORD,
+      }).expect(HttpStatus.FORBIDDEN);
+
+      expect(response.body.message).toBe('Current password is incorrect.');
+      await login('caio@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
+      await refresh(refreshToken).expect(HttpStatus.OK);
+    });
+
+    it('ACC-01 deletes the account: its access token, refresh tokens and login are refused afterwards', async () => {
+      const { user, accessToken, refreshToken } = await signUp(app, {
+        email: 'davi@example.com',
+      });
+
+      await deleteMe(accessToken, { password: TEST_PASSWORD }).expect(
+        HttpStatus.NO_CONTENT,
+      );
+
+      expect(
+        await prisma.user.findUnique({ where: { id: user.id } }),
+      ).toBeNull();
+      expect(
+        await prisma.refreshToken.count({ where: { userId: user.id } }),
+      ).toBe(0);
+      expect(
+        await prisma.emailToken.count({ where: { userId: user.id } }),
+      ).toBe(0);
+      await request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(HttpStatus.UNAUTHORIZED);
+      await refresh(refreshToken).expect(HttpStatus.UNAUTHORIZED);
+      await login('davi@example.com', TEST_PASSWORD).expect(
+        HttpStatus.UNAUTHORIZED,
+      );
+    });
+
+    it('ACC-01 lets the same email sign up again afterwards', async () => {
+      const { accessToken } = await signUp(app, { email: 'edu@example.com' });
+      await deleteMe(accessToken, { password: TEST_PASSWORD }).expect(
+        HttpStatus.NO_CONTENT,
+      );
+
+      await signUp(app, { email: 'edu@example.com' });
+    });
+
+    it('ACC-02 answers 403 "Current password is incorrect." and keeps the account', async () => {
+      const { user, accessToken } = await signUp(app, {
+        email: 'fred@example.com',
+      });
+
+      const response = await deleteMe(accessToken, {
+        password: 'not my password',
+      }).expect(HttpStatus.FORBIDDEN);
+      await deleteMe(accessToken, {}).expect(HttpStatus.FORBIDDEN);
+
+      expect(response.body.message).toBe('Current password is incorrect.');
+      expect(
+        await prisma.user.findUnique({ where: { id: user.id } }),
+      ).not.toBeNull();
+      await login('fred@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
+    });
+  });
+
   describe('token lifetimes', () => {
     afterEach(() => {
       vi.useRealTimers();

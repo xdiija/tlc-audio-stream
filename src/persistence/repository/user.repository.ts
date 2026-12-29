@@ -54,6 +54,23 @@ export class UserRepository {
     return count === 1;
   }
 
+  /**
+   * Deletes the user with its refresh tokens, email tokens and reset codes, in one transaction.
+   * The token tables have no foreign key to `User` (see schema.prisma).
+   */
+  async delete(id: string): Promise<void> {
+    const user = await this.model.findUnique({ where: { id } });
+    if (!user) {
+      return;
+    }
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany({ where: { userId: id } }),
+      this.prisma.emailToken.deleteMany({ where: { userId: id } }),
+      this.prisma.resetCode.deleteMany({ where: { email: user.email } }),
+      this.model.delete({ where: { id } }),
+    ]);
+  }
+
   /** Deletes every user and every stored token (tests). */
   async clear(): Promise<void> {
     await this.prisma.$transaction([

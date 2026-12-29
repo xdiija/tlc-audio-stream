@@ -47,7 +47,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - The reset email in Portuguese.
   - The registrar adds `magicLinkCodes`.
   - `PasswordResetError` maps to 400.
-- [ ] **S7** Change password and delete the account - PWD-08, PWD-09, ACC-01, ACC-02
+- [x] **S7** Change password and delete the account - PWD-08, PWD-09, ACC-01, ACC-02
   Where: `AccountService.changePassword`, `deleteAccount`; `PUT /me/password`, `DELETE /me`.
 - [ ] **S8** Attempt limits - LIM-01, LIM-02
   Where:

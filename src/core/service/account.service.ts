@@ -11,6 +11,7 @@ import { EmailAlreadyVerifiedException } from '@src/core/exception/email-already
 import { EmailAlreadyRegisteredException } from '@src/core/exception/email-already-registered.exception.js';
 import { InvalidAccountException } from '@src/core/exception/invalid-account.exception.js';
 import { InvalidCredentialsException } from '@src/core/exception/invalid-credentials.exception.js';
+import { WrongCurrentPasswordException } from '@src/core/exception/wrong-current-password.exception.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
 
 export type LoginInput = { email?: unknown; password?: unknown };
@@ -101,6 +102,46 @@ export class AccountService {
       );
     }
     return (await this.tokenService.issue(user.getId())) as TokenPair;
+  }
+
+  /**
+   * Sets a new password and signs out every other device: all refresh tokens held before are
+   * revoked, then this device gets a new pair (PWD-08). The new password is checked first.
+   */
+  async changePassword(
+    user: AuthUser,
+    input: { currentPassword?: unknown; newPassword?: unknown },
+  ): Promise<TokenPair> {
+    const newPassword = UserEntity.checkPassword(input.newPassword);
+    await this.checkCurrentPassword(user, input.currentPassword);
+    await this.userRepository.updatePasswordHash(
+      user.id,
+      await this.passwordHasher.hash(newPassword),
+    );
+    await this.tokenService.revokeAll(user.id);
+    return (await this.tokenService.issue(user.id)) as TokenPair;
+  }
+
+  /** Deletes the account and everything it signed in with, once the password is confirmed (ACC-01). */
+  async deleteAccount(user: AuthUser, password: unknown): Promise<void> {
+    await this.checkCurrentPassword(user, password);
+    await this.tokenService.revokeAll(user.id);
+    await this.userRepository.delete(user.id);
+  }
+
+  /** Throws `WrongCurrentPasswordException` unless `password` is the account's. */
+  private async checkCurrentPassword(
+    user: AuthUser,
+    password: unknown,
+  ): Promise<void> {
+    const account = await this.userRepository.findByEmail(user.email);
+    const valid =
+      typeof password === 'string' &&
+      password !== '' &&
+      (await this.passwordHasher.verify(password, account?.getPasswordHash()));
+    if (!valid || !account) {
+      throw new WrongCurrentPasswordException();
+    }
   }
 
   /** Emails a new verification link; throws `EmailAlreadyVerifiedException` when there is no need. */
