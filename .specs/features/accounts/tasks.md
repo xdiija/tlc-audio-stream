@@ -66,5 +66,5 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** Verifier at befce59 (2026-12-29)
+**Dispatched:** Verifier at befce59 (2026-12-29) - returned
 **Walked:** none
