@@ -3,8 +3,12 @@ import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import { CoverEntity } from '@src/core/entity/cover.entity.js';
 import { TrackEntity } from '@src/core/entity/track.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
+import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
+
+/** The file a signed link serves (see `MediaLinkSigner`). */
+export type MediaFileKind = 'stream' | 'download' | 'cover';
 
 export interface CreateTrackData {
   /** The uploader: always the signed-in user, never a field of the request. */
@@ -58,5 +62,33 @@ export class TrackManagementService {
     limit: number,
   ): Promise<{ items: TrackEntity[]; total: number }> {
     return this.trackRepository.listForOwner(ownerId, page, limit);
+  }
+
+  /** The owner's track; another user's and a missing one both throw `TrackNotFoundException`. */
+  async getTrack(ownerId: string, id: string): Promise<TrackEntity> {
+    const track = await this.trackRepository.findForOwner(id, ownerId);
+    if (!track) {
+      throw new TrackNotFoundException();
+    }
+    return track;
+  }
+
+  /**
+   * The storage key a signed link serves. The signature is the authority, so the owner is not
+   * checked; a deleted track, or a cover link of a track with none, is not found (LINK-08).
+   */
+  async resolveMedia(
+    trackId: string,
+    kind: MediaFileKind,
+  ): Promise<{ key: string; track: TrackEntity }> {
+    const track = await this.trackRepository.findById(trackId);
+    const key =
+      kind === 'cover'
+        ? track?.getCover()?.getUrl()
+        : track?.getAudio().getUrl();
+    if (!track || key === undefined) {
+      throw new TrackNotFoundException();
+    }
+    return { key, track };
   }
 }

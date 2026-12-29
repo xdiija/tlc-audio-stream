@@ -16,12 +16,27 @@ import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import request from 'supertest';
 
 const SHORT_MP3 = './test/fixtures/short.mp3';
 const SAMPLE_JPG = './test/fixtures/sample.jpg';
+const SHORT_MP3_BYTES = fs.readFileSync(SHORT_MP3);
+const SAMPLE_JPG_BYTES = fs.readFileSync(SAMPLE_JPG);
+const HOUR = 60 * 60 * 1000;
 const MIGRATIONS = path.join(import.meta.dirname, '../../database/migrations');
 /** A signed link as `MediaLinkSigner` builds it under the tests' `API_URL`. */
 const MEDIA_LINK = /^http:\/\/api\.test\/media\/[\w-]+\.[\w-]{43}$/;
+
+/** Collects a binary body into a Buffer (supertest only buffers text by default). */
+function binary(
+  res: request.Response,
+  done: (err: Error | null, body: Buffer) => void,
+) {
+  const stream = res as unknown as NodeJS.ReadableStream;
+  const chunks: Buffer[] = [];
+  stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+  stream.on('end', () => done(null, Buffer.concat(chunks)));
+}
 
 describe('User library (e2e)', () => {
   let module: TestingModule;
@@ -295,6 +310,136 @@ describe('User library (e2e)', () => {
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
+    });
+  });
+
+  /** The path of a signed link, requested with no Authorization header. */
+  function follow(url: string) {
+    const parsed = new URL(url);
+    expect(parsed.origin).toBe('http://api.test');
+    return request(app.getHttpServer())
+      .get(parsed.pathname)
+      .buffer(true)
+      .parse(binary);
+  }
+
+  describe('signed links', () => {
+    it('LINK-01 answers stream-url with an absolute link under API_URL that expires 1 hour later', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-03-01T08:00:00.000Z'));
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+
+      const response = await a.api
+        .get(`/tracks/${track.getId()}/stream-url`)
+        .expect(HttpStatus.OK);
+
+      expect(response.body).toEqual({
+        url: expect.stringMatching(MEDIA_LINK),
+        expiresAt: '2026-03-01T09:00:00.000Z',
+      });
+    });
+
+    it('LINK-02 plays the whole MP3 inline from a stream link with no Authorization header', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const { url } = (
+        await a.api.get(`/tracks/${track.getId()}/stream-url`).expect(200)
+      ).body;
+
+      const response = await follow(url).expect(HttpStatus.OK);
+
+      expect(response.headers['content-type']).toBe('audio/mpeg');
+      expect(response.headers['content-disposition']).toMatch(/^inline/);
+      expect(Buffer.compare(response.body, SHORT_MP3_BYTES)).toBe(0);
+    });
+
+    it('LINK-03 answers a Range request on a stream link with 206 and the requested bytes', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const { url } = (
+        await a.api.get(`/tracks/${track.getId()}/stream-url`).expect(200)
+      ).body;
+
+      const response = await follow(url)
+        .set('Range', 'bytes=100-199')
+        .expect(HttpStatus.PARTIAL_CONTENT);
+
+      expect(response.headers['content-range']).toBe(
+        `bytes 100-199/${SHORT_MP3_BYTES.length}`,
+      );
+      expect(
+        Buffer.compare(response.body, SHORT_MP3_BYTES.subarray(100, 200)),
+      ).toBe(0);
+    });
+
+    it('LINK-06 shows the cover inline from the listed cover.url with no Authorization header', async () => {
+      const a = await signedInUser(app);
+      await savedTrack(a.user.id, 'Mine');
+      const listed = await a.api.get('/tracks').expect(HttpStatus.OK);
+
+      const response = await follow(listed.body.items[0].cover.url).expect(
+        HttpStatus.OK,
+      );
+
+      expect(response.headers['content-type']).toBe('image/jpeg');
+      expect(response.headers['content-disposition']).toMatch(/^inline/);
+      expect(Buffer.compare(response.body, SAMPLE_JPG_BYTES)).toBe(0);
+    });
+
+    it('LINK-07 answers 403 "Invalid or expired link." more than 1 hour after the link was issued', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = new Date('2026-03-01T08:00:00.000Z').getTime();
+      vi.setSystemTime(start);
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const { url } = (
+        await a.api.get(`/tracks/${track.getId()}/stream-url`).expect(200)
+      ).body;
+
+      vi.setSystemTime(start + HOUR - 1);
+      await follow(url).expect(HttpStatus.OK);
+      vi.setSystemTime(start + HOUR + 1);
+      const response = await request(app.getHttpServer())
+        .get(new URL(url).pathname)
+        .expect(HttpStatus.FORBIDDEN);
+
+      expect(response.body).toEqual({
+        message: 'Invalid or expired link.',
+        error: 'Forbidden',
+        statusCode: 403,
+      });
+    });
+
+    it('LINK-07 answers 403 to a link with its signature, track or kind changed, and sends no file', async () => {
+      const a = await signedInUser(app);
+      const mine = await savedTrack(a.user.id, 'Mine');
+      const other = await savedTrack(a.user.id, 'Other');
+      const { url } = (
+        await a.api.get(`/tracks/${mine.getId()}/stream-url`).expect(200)
+      ).body;
+      const [payload, signature] = new URL(url).pathname
+        .replace('/media/', '')
+        .split('.');
+      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
+      const splice = (changed: object) =>
+        `/media/${Buffer.from(JSON.stringify({ ...claims, ...changed })).toString('base64url')}.${signature}`;
+      const lastChanged =
+        signature.slice(0, -1) + (signature.at(-1) === 'A' ? 'B' : 'A');
+
+      for (const path of [
+        `/media/${payload}.${lastChanged}`,
+        `/media/${payload}.${signature.slice(0, 10)}*${signature.slice(10)}`,
+        splice({ t: other.getId() }),
+        splice({ k: 'c' }),
+        splice({ e: claims.e + HOUR }),
+      ]) {
+        const response = await request(app.getHttpServer())
+          .get(path)
+          .expect(HttpStatus.FORBIDDEN);
+        expect(response.body.message).toBe('Invalid or expired link.');
+        expect(response.headers['content-type']).toMatch(/^application\/json/);
+      }
     });
   });
 });

@@ -86,3 +86,14 @@ export class TrackListResponseDto {
   @Expose()
   total: number;
 }
+
+/** A signed link and when it stops working (LINK-01, LINK-04). */
+export class MediaLinkResponseDto {
+  @IsString()
+  @Expose()
+  url: string;
+
+  @IsDate()
+  @Expose()
+  expiresAt: Date;
+}

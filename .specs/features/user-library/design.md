@@ -72,9 +72,9 @@ sequenceDiagram
 - **Purpose**: Issue and check the signed media links.
 - **Location**: `src/http/rest/media/media-link.signer.ts`
 - **Interfaces**:
-  - `sign(trackId: string, kind: MediaKind): { url: string; expiresAt: Date }` - `kind` is `'stream' | 'download' | 'cover'`; `expiresAt` = `Date.now()` + 3600 s, truncated to the second
+  - `sign(trackId: string, kind: MediaKind): { url: string; expiresAt: Date }` - `kind` is `'stream' | 'download' | 'cover'`; `expiresAt` = `Date.now()` + 3600 000 ms, exactly
   - `verify(token: string): { trackId: string; kind: MediaKind } | null` - `null` for anything but an untouched, unexpired token
-- **Token**: `<payload>.<signature>`, both base64url. `payload` is the JSON `{"t":trackId,"k":"s"|"d"|"c","e":<unix seconds>}`; `signature` is HMAC-SHA256 of the payload segment with `MEDIA_LINK_SECRET`. `verify` first requires the whole token to match `^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$` (Node's base64url decoder is lenient: an edited last character or an inserted `*` can decode to the same bytes). It then re-encodes the recomputed HMAC as base64url and compares the two ASCII strings with `timingSafeEqual`, lengths checked first; decoded bytes are never compared. Only then does it parse the JSON, requires a UUID `t`, a known `k` and an integer `e`, and refuses when `Date.now() > e * 1000`. The URL is `${API_URL}/media/${token}`: no key, bucket or endpoint (RESP-02).
+- **Token**: `<payload>.<signature>`, both base64url. `payload` is the JSON `{"t":trackId,"k":"s"|"d"|"c","e":<unix milliseconds>}`; `signature` is HMAC-SHA256 of the payload segment with `MEDIA_LINK_SECRET`. `verify` first requires the whole token to match `^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$` (Node's base64url decoder is lenient: an edited last character or an inserted `*` can decode to the same bytes). It then re-encodes the recomputed HMAC as base64url and compares the two ASCII strings with `timingSafeEqual`, lengths checked first; decoded bytes are never compared. Only then does it parse the JSON, requires a UUID `t`, a known `k` and an integer `e`, and refuses when `Date.now() > e`. The URL is `${API_URL}/media/${token}`: no key, bucket or endpoint (RESP-02).
 - **Dependencies**: `ConfigService` (`MEDIA_LINK_SECRET`, `API_URL`), `node:crypto`
 - **Reuses**: nothing; `@nestjs/storage` signed URLs do not apply to `S3Disk` (External behavior)
 
@@ -198,6 +198,6 @@ Response DTOs (`src/http/rest/dto/response/track-response.dto.ts`): `AudioRespon
 | Decision | Choice | Rationale |
 | --- | --- | --- |
 | Link format | Stateless HMAC token in the path, `/media/<token>` | The user's choice (quoted above); no table, no clean-up |
-| `expiresAt` precision | Whole seconds | The token stores unix seconds; the response shows what the token enforces |
+| `expiresAt` precision | Milliseconds | A link then lasts exactly 1 hour (LINK-07), and the response shows what the token enforces |
 | `/media` authority | The signature alone; the owner is not checked again | The link is meant for whoever holds it (Q2); deletion still ends it (LINK-08) |
 | Account deletion and concurrent uploads | Row lock `FOR UPDATE` on the user | Closes the gap where a track inserted mid-deletion would leave orphan files without a key in the log |

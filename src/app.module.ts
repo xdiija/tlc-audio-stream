@@ -18,6 +18,7 @@ import { MediaPlayerService } from './core/service/media-player.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
 import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
+import { MediaController } from './http/rest/controller/media.controller.js';
 import { MeController } from './http/rest/controller/me.controller.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
 import { TrackController } from './http/rest/controller/track.controller.js';
@@ -74,6 +75,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthController,
     MeController,
     TrackController,
+    MediaController,
     MediaPlayerController,
   ],
   providers: [

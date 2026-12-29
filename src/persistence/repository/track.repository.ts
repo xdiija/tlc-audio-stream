@@ -45,6 +45,25 @@ export class TrackRepository {
     }
   }
 
+  /** The track, only when it belongs to `ownerId`: another user's is not loaded at all (N1). */
+  async findForOwner(
+    id: string,
+    ownerId: string,
+  ): Promise<TrackEntity | undefined> {
+    try {
+      const track = await this.model.findFirst({
+        where: { id, userId: ownerId },
+        include: trackInclude,
+      });
+      if (!track?.Audio) {
+        return;
+      }
+      return this.mapToEntity(track, track.Audio);
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
   async findById(id: string): Promise<TrackEntity | undefined> {
     try {
       const track = await this.model.findUnique({

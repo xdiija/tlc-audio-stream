@@ -6,6 +6,9 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
   PayloadTooLargeException,
   Post,
   Query,
@@ -21,8 +24,10 @@ import type { TrackEntity } from '@src/core/entity/track.entity.js';
 import type { AuthUser } from '@src/core/entity/user.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
 import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
+import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import {
+  MediaLinkResponseDto,
   TrackListResponseDto,
   TrackResponseDto,
 } from '@src/http/rest/dto/response/track-response.dto.js';
@@ -71,6 +76,17 @@ export class TrackController {
       limit,
       total,
     };
+  }
+
+  /** A link that plays the track for 1 hour, with no token: for `<audio src>` (LINK-01). */
+  @Get(':id/stream-url')
+  @UseInterceptors(new RestResponseInterceptor(MediaLinkResponseDto))
+  async streamUrl(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MediaLinkResponseDto> {
+    const track = await this.ownTrack(user, id);
+    return this.mediaLinkSigner.sign(track.getId(), 'stream');
   }
 
   @Post()
@@ -128,6 +144,18 @@ export class TrackController {
         error instanceof AudioDurationUnreadableException
       ) {
         throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  /** The user's own track, or the same 404 for a missing and a foreign one (LIB-06). */
+  private async ownTrack(user: AuthUser, id: string): Promise<TrackEntity> {
+    try {
+      return await this.trackManagementService.getTrack(user.id, id);
+    } catch (error) {
+      if (error instanceof TrackNotFoundException) {
+        throw new NotFoundException(error.message);
       }
       throw error;
     }
