@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   PayloadTooLargeException,
   Post,
+  UnauthorizedException,
   Query,
   UploadedFiles,
   UseFilters,
@@ -25,6 +26,7 @@ import type { TrackEntity } from '@src/core/entity/track.entity.js';
 import type { AuthUser } from '@src/core/entity/user.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
 import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
+import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exception.js';
 import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import {
@@ -165,6 +167,10 @@ export class TrackController {
         error instanceof AudioDurationUnreadableException
       ) {
         throw new BadRequestException(error.message);
+      }
+      // The account was deleted while the upload ran: no track, the files are gone (OWN-03).
+      if (error instanceof OwnerNotFoundException) {
+        throw new UnauthorizedException();
       }
       throw error;
     }

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import { CoverEntity } from '@src/core/entity/cover.entity.js';
 import { TrackEntity } from '@src/core/entity/track.entity.js';
+import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exception.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 
 const trackInclude = Prisma.validator<Prisma.TrackInclude>()({
@@ -41,6 +42,13 @@ export class TrackRepository {
       });
       return track;
     } catch (error) {
+      // The owner's row is gone (the account was deleted meanwhile): OWN-03.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new OwnerNotFoundException();
+      }
       this.handleAndThrowError(error);
     }
   }

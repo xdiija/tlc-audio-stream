@@ -26,7 +26,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   Where: `GET /tracks/:id/download-url`, `TrackEntity.downloadFileName()` with its unit test.
 - [x] **S5** Delete a track - DEL-01, DEL-02, DEL-03, LINK-08
   Where: `DELETE /tracks/:id`, `TrackRepository.deleteForOwner`, `TrackManagementService.deleteTrack`; DEL-02 with a disk whose `delete` throws.
-- [ ] **S6** An account deletion takes its tracks and files; an upload of a deleted account saves nothing - ACCDEL-01, ACCDEL-02, OWN-03
+- [x] **S6** An account deletion takes its tracks and files; an upload of a deleted account saves nothing - ACCDEL-01, ACCDEL-02, OWN-03
   Where: `UserRepository.delete` (transaction, `FOR UPDATE`, returns keys), `AccountService.deleteAccount`, `OwnerNotFoundException` from `TrackRepository.create` (P2003); OWN-03 as a unit test of the controller with the repository's FK error.
 - [ ] **S7** `/stream` goes away; nothing leaks; links count toward the IP limit; docs - LINK-09, RESP-02, LINK-10
   Where: remove `MediaPlayerController` (+ spec), `MediaPlayerService`, `AudioRepository`, `src/__test__/audio-streaming.e2e-spec.ts` (`Test deleted:` lines in the commit); RESP-02 scans the bodies of upload, list, detail, stream-url and download-url; `AGENTS.md` and `README.md`.

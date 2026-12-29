@@ -3,7 +3,11 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
-import { signedInUser, signUp } from '@src/__test__/support/auth.js';
+import {
+  signedInUser,
+  signUp,
+  TEST_PASSWORD,
+} from '@src/__test__/support/auth.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { AppModule } from '@src/app.module.js';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
@@ -12,6 +16,7 @@ import { TrackEntity } from '@src/core/entity/track.entity.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
+import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import { randomUUID } from 'crypto';
@@ -729,6 +734,86 @@ describe('User library (e2e)', () => {
         .expect(HttpStatus.UNAUTHORIZED);
 
       expect(unverified.body.errorCode).toBe('email_unverified');
+    });
+  });
+
+  describe('account deletion', () => {
+    it('ACCDEL-01 deletes every track of the account and removes their files before answering 204', async () => {
+      const a = await signedInUser(app);
+      const b = await signedInUser(app);
+      const first = await savedTrack(a.user.id, 'First');
+      await savedTrack(a.user.id, 'Second', { cover: false });
+      const theirs = await savedTrack(b.user.id, 'Theirs');
+      const links = [
+        (await a.api.get(`/tracks/${first.getId()}/stream-url`).expect(200))
+          .body.url,
+        (await a.api.get(`/tracks/${first.getId()}`).expect(200)).body.cover
+          .url,
+      ];
+
+      await a.api
+        .delete('/me')
+        .send({ password: TEST_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      expect(await prisma.track.count({ where: { userId: a.user.id } })).toBe(
+        0,
+      );
+      expect(await prisma.audio.count()).toBe(1);
+      expect(disk.keys().sort()).toEqual(
+        [theirs.getAudio().getUrl(), theirs.getCover()!.getUrl()].sort(),
+      );
+      for (const url of links) {
+        await request(app.getHttpServer())
+          .get(new URL(url).pathname)
+          .expect(HttpStatus.NOT_FOUND);
+      }
+    });
+
+    it('ACCDEL-02 still deletes the account and its tracks, answers 204 and logs the keys when storage fails', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const keys = [track.getAudio().getUrl(), track.getCover()!.getUrl()];
+      vi.spyOn(module.get(MediaStorageService), 'delete').mockRejectedValue(
+        new Error('minio down'),
+      );
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await a.api
+        .delete('/me')
+        .send({ password: TEST_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+
+      expect(
+        await prisma.user.findUnique({ where: { id: a.user.id } }),
+      ).toBeNull();
+      expect(await prisma.track.count({ where: { userId: a.user.id } })).toBe(
+        0,
+      );
+      expect(logged).toHaveBeenCalledWith(
+        `Could not delete the files of a deleted account: ${keys.join(', ')}`,
+        expect.stringContaining('minio down'),
+      );
+    });
+
+    it('OWN-03 saves no track and removes the uploaded files when the account is deleted during the upload', async () => {
+      const a = await signedInUser(app);
+      const metadata = module.get(AudioMetadataService);
+      const readDuration = metadata.readDurationInSeconds.bind(metadata);
+      // The account goes away after the guard let the request in and before the track is saved.
+      vi.spyOn(metadata, 'readDurationInSeconds').mockImplementation(
+        async (key) => {
+          await module.get(UserRepository).delete(a.user.id);
+          return readDuration(key);
+        },
+      );
+
+      await upload(a.api).expect(HttpStatus.UNAUTHORIZED);
+
+      expect(await prisma.track.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
     });
   });
 });
