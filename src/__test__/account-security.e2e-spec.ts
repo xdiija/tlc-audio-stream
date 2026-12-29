@@ -232,10 +232,11 @@ describe('Account security (e2e)', () => {
       token: a.accessToken,
       body: { userId: b.user.id },
     });
+    // B's own refresh token, sent with A's access token: answered like an unknown one, left alone.
     await call('post', '/auth/logout', {
       token: a.accessToken,
-      body: { userId: b.user.id, refreshToken: 'not-a-token' },
-    });
+      body: { userId: b.user.id, refreshToken: b.refreshToken },
+    }).then((r) => expect(r.status).toBe(HttpStatus.NO_CONTENT));
     await call('delete', '/me', {
       token: a.accessToken,
       body: { id: b.user.id, userId: b.user.id, password: NEW_PASSWORD_A },

@@ -10,6 +10,7 @@ import {
   Post,
   UseInterceptors,
 } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import {
   CurrentUser,
   EmailVerificationService,
@@ -26,6 +27,7 @@ import { EmailAlreadyRegisteredException } from '@src/core/exception/email-alrea
 import { InvalidAccountException } from '@src/core/exception/invalid-account.exception.js';
 import { InvalidCredentialsException } from '@src/core/exception/invalid-credentials.exception.js';
 import { AccountService } from '@src/core/service/account.service.js';
+import { PrismaRefreshTokenStore } from '@src/persistence/auth-store/prisma-refresh-token.store.js';
 import {
   SignupResponseDto,
   TokensResponseDto,
@@ -39,6 +41,7 @@ export class AuthController {
     private readonly tokenService: TokenService,
     private readonly emailVerificationService: EmailVerificationService,
     private readonly passwordResetService: PasswordResetService,
+    private readonly refreshTokens: PrismaRefreshTokenStore,
   ) {}
 
   @Public()
@@ -86,11 +89,24 @@ export class AuthController {
     return this.tokenService.refresh(body.refreshToken);
   }
 
-  /** Ends this device's sign-in only: its refresh-token family. */
+  /**
+   * Ends this device's sign-in only: its refresh-token family. Another user's token is left
+   * alone, with the same 204 as an unknown one (RFC 7009 §2.2).
+   */
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(@Body() body: { refreshToken?: unknown } = {}): Promise<void> {
-    if (typeof body.refreshToken === 'string') {
+  async logout(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { refreshToken?: unknown } = {},
+  ): Promise<void> {
+    if (typeof body.refreshToken !== 'string') {
+      return;
+    }
+    // The store keys a token by its SHA-256 (base64url), as `TokenService` does.
+    const record = await this.refreshTokens.getRefreshToken(
+      createHash('sha256').update(body.refreshToken).digest('base64url'),
+    );
+    if (record?.userId === user.id) {
       await this.tokenService.revoke(body.refreshToken);
     }
   }
@@ -167,7 +183,13 @@ export class AuthController {
   ): Promise<void> {
     try {
       const password = UserEntity.checkPassword(body.password);
-      const email = UserEntity.normalizeEmail(body.email);
+      // A malformed email has no code: the same answer as a wrong one (PWD-04).
+      let email: string;
+      try {
+        email = UserEntity.normalizeEmail(body.email);
+      } catch {
+        throw new InvalidEmailTokenException();
+      }
       const result =
         typeof body.code === 'string'
           ? await this.passwordResetService.resetWithCode(

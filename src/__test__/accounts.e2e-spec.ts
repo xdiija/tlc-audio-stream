@@ -626,6 +626,15 @@ describe('Accounts (e2e)', () => {
       await login('uma@example.com', TEST_PASSWORD).expect(HttpStatus.OK);
     });
 
+    it('PWD-04 answers 400 "Invalid or expired token." to a code sent with a malformed email', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/auth/password/reset-code')
+        .send({ email: 'not-an-email', code: '123456', password: NEW_PASSWORD })
+        .expect(HttpStatus.BAD_REQUEST);
+
+      expect(response.body.message).toBe('Invalid or expired token.');
+    });
+
     it('PWD-05 answers 400 to a too-short new password, keeps the password, and the token still works', async () => {
       await signUp(app, { email: 'vera@example.com' });
       await forgot('vera@example.com').expect(HttpStatus.ACCEPTED);
