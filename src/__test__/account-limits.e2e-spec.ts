@@ -164,6 +164,24 @@ describe('Attempt limits (e2e)', () => {
     expect(mailbox.filter({ to: 'resend@example.com' })).toHaveLength(6);
   });
 
+  it('LIM-01 counts resends per user even when each body carries another email', async () => {
+    const { accessToken } = await signUp(app, { email: 'dodge@example.com' });
+
+    for (let i = 0; i < 5; i++) {
+      await post(
+        '/auth/verify-email/resend',
+        { email: `decoy-${i}@example.com` },
+        accessToken,
+      ).expect(HttpStatus.ACCEPTED);
+    }
+
+    await post(
+      '/auth/verify-email/resend',
+      { email: 'decoy-5@example.com' },
+      accessToken,
+    ).expect(HttpStatus.TOO_MANY_REQUESTS);
+  });
+
   it('LIM-02 answers the 101st request within a minute from one IP with 429, across routes', async () => {
     for (let i = 0; i < 50; i++) {
       await request(app.getHttpServer())

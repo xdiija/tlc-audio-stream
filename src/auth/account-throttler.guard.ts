@@ -23,6 +23,11 @@ export class AccountThrottlerGuard extends ThrottlerGuard {
 }
 
 function subjectOf(req: Record<string, any>): string {
+  // A signed-in route (the resend) counts per user, whatever the body says.
+  const userId: unknown = req.user?.id;
+  if (typeof userId === 'string') {
+    return `user:${userId}`;
+  }
   const email: unknown = req.body?.email;
   if (typeof email === 'string') {
     try {
@@ -31,6 +36,5 @@ function subjectOf(req: Record<string, any>): string {
       return email.toLowerCase();
     }
   }
-  const userId: unknown = req.user?.id;
-  return typeof userId === 'string' ? `user:${userId}` : '-';
+  return '-';
 }
