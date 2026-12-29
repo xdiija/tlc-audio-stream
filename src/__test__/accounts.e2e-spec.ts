@@ -3,6 +3,8 @@ import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { TokenService } from '@nestjs/authentication';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test, TestingModule } from '@nestjs/testing';
+import { getStorageToken } from '@nestjs/throttler';
+import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { AppModule } from '@src/app.module.js';
 import { signUp, TEST_PASSWORD } from '@src/__test__/support/auth.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
@@ -16,12 +18,16 @@ describe('Accounts (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const disk = new InMemoryDisk();
+  const throttlerStorage = new ResettableThrottlerStorage();
   const mailbox = new InMemoryMailTransport();
 
   beforeAll(async () => {
     module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(STORAGE_MODULE_OPTIONS)
       .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
+      // Each test starts with no request counted against the limits.
+      .overrideProvider(getStorageToken())
+      .useValue(throttlerStorage)
       .overrideProvider(MailTransport)
       .useValue(mailbox)
       .compile();
@@ -31,6 +37,7 @@ describe('Accounts (e2e)', () => {
   });
 
   afterEach(async () => {
+    throttlerStorage.reset();
     await module.get(TrackRepository).clear();
     await module.get(UserRepository).clear();
     disk.clear();

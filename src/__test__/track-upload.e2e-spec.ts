@@ -2,6 +2,8 @@ import { HttpStatus, INestApplication } from '@nestjs/common';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test, TestingModule } from '@nestjs/testing';
+import { getStorageToken } from '@nestjs/throttler';
+import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { AppModule } from '@src/app.module.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
@@ -30,6 +32,7 @@ describe('TrackController (e2e)', () => {
   let prismaService: PrismaService;
   // Stands in for MinIO, so the tests don't need it running.
   const disk = new InMemoryDisk();
+  const throttlerStorage = new ResettableThrottlerStorage();
 
   beforeAll(async () => {
     module = await Test.createTestingModule({
@@ -38,6 +41,9 @@ describe('TrackController (e2e)', () => {
       .overrideProvider(STORAGE_MODULE_OPTIONS)
       .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
       // Sign-ups send a verification email: kept in memory, never sent.
+      // Each test starts with no request counted against the limits.
+      .overrideProvider(getStorageToken())
+      .useValue(throttlerStorage)
       .overrideProvider(MailTransport)
       .useValue(new InMemoryMailTransport())
       .compile();
@@ -59,6 +65,7 @@ describe('TrackController (e2e)', () => {
   });
 
   afterEach(async () => {
+    throttlerStorage.reset();
     vi.useRealTimers();
     vi.restoreAllMocks();
     await trackRepository.clear();

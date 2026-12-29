@@ -1,14 +1,18 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MailModule } from '@nestjs/mail';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
 import { StorageModule } from '@nestjs/storage';
 import { createAuthenticationOptions } from './auth/auth.config.js';
 import { AuthStorageRegistrar } from './auth/auth-storage.registrar.js';
 import { AppEmailVerificationHandler } from './auth/email-verification.handler.js';
 import { AppPasswordResetHandler } from './auth/password-reset.handler.js';
+import { IpThrottlerGuard } from './auth/ip-throttler.guard.js';
 import { JwtAuth } from './auth/jwt-auth.provider.js';
+import { throttlerOptions } from './auth/throttler.config.js';
 import { AccountService } from './core/service/account.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
@@ -35,6 +39,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // Attempt limits (src/auth/throttler.config.ts). Imported before AuthenticationModule: the
+    // per-IP guard then runs before authentication, so guessed tokens count too.
+    ThrottlerModule.forRoot(throttlerOptions),
     // Sign-in by email and password: hashing, JWT and refresh tokens. Its global guard makes every
     // route require a signed-in user unless it is marked `@Public()`. See src/auth.
     AuthenticationModule.forRootAsync({
@@ -67,6 +74,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MediaPlayerController,
   ],
   providers: [
+    { provide: APP_GUARD, useClass: IpThrottlerGuard },
     PrismaService,
     MediaStorageService,
     MediaPlayerService,

@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   UnauthorizedException,
+  UseGuards,
   HttpCode,
   HttpStatus,
   Post,
@@ -17,6 +18,7 @@ import {
   Public,
   TokenService,
 } from '@nestjs/authentication';
+import { AccountThrottlerGuard } from '@src/auth/account-throttler.guard.js';
 import { type AuthUser, UserEntity } from '@src/core/entity/user.entity.js';
 import { EmailAlreadyVerifiedException } from '@src/core/exception/email-already-verified.exception.js';
 import { InvalidEmailTokenException } from '@src/core/exception/invalid-email-token.exception.js';
@@ -56,6 +58,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(new RestResponseInterceptor(TokensResponseDto))
   async login(
@@ -109,6 +112,7 @@ export class AuthController {
   }
 
   @Post('verify-email/resend')
+  @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   async resendVerification(@CurrentUser() user: AuthUser): Promise<void> {
     try {
@@ -121,6 +125,7 @@ export class AuthController {
   /** The same answer for every well-formed email, whether or not it has an account (PWD-01). */
   @Public()
   @Post('password/forgot')
+  @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   forgotPassword(@Body() body: { email?: unknown } = {}): object {
     try {
@@ -155,6 +160,7 @@ export class AuthController {
   /** Works only from the client that asked for the reset: it holds the transaction cookie. */
   @Public()
   @Post('password/reset-code')
+  @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPasswordWithCode(
     @Body() body: { email?: unknown; code?: unknown; password?: unknown } = {},

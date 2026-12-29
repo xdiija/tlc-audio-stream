@@ -2,6 +2,8 @@ import { HttpStatus, INestApplication } from '@nestjs/common';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test, TestingModule } from '@nestjs/testing';
+import { getStorageToken } from '@nestjs/throttler';
+import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { AppModule } from '@src/app.module.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
@@ -32,6 +34,7 @@ describe('MediaPlayerController (e2e)', () => {
   let trackRepository: TrackRepository;
   // Stands in for MinIO, so the tests don't need it running.
   const disk = new InMemoryDisk();
+  const throttlerStorage = new ResettableThrottlerStorage();
   const sampleBytes = fs.readFileSync(SAMPLE_MP3);
 
   beforeAll(async () => {
@@ -41,6 +44,9 @@ describe('MediaPlayerController (e2e)', () => {
       .overrideProvider(STORAGE_MODULE_OPTIONS)
       .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
       // Sign-ups send a verification email: kept in memory, never sent.
+      // Each test starts with no request counted against the limits.
+      .overrideProvider(getStorageToken())
+      .useValue(throttlerStorage)
       .overrideProvider(MailTransport)
       .useValue(new InMemoryMailTransport())
       .compile();
@@ -60,6 +66,7 @@ describe('MediaPlayerController (e2e)', () => {
   });
 
   afterEach(async () => {
+    throttlerStorage.reset();
     await trackRepository.clear();
     await module.get(UserRepository).clear();
     disk.clear();

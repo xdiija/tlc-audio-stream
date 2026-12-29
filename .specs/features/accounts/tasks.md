@@ -49,12 +49,12 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - `PasswordResetError` maps to 400.
 - [x] **S7** Change password and delete the account - PWD-08, PWD-09, ACC-01, ACC-02
   Where: `AccountService.changePassword`, `deleteAccount`; `PUT /me/password`, `DELETE /me`.
-- [ ] **S8** Attempt limits - LIM-01, LIM-02
+- [x] **S8** Attempt limits - LIM-01, LIM-02
   Where:
   - `src/auth/{throttler.config,ip-throttler.guard,account-throttler.guard}.ts`.
   - `IpThrottlerGuard` as `APP_GUARD`.
   - `AccountThrottlerGuard` on `login`, `forgot`, `resetCode` and `resendVerification`.
-  - Every e2e `afterEach` clears the throttler storage.
+  - Every e2e file resets a `ResettableThrottlerStorage` between tests.
   Gate also runs: the whole e2e suite (every file now shares the IP limit).
 - [ ] **S9** Nothing leaks, nobody acts as another; production boot - SEC-01, SEC-02, SEC-03
   Where:

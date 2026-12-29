@@ -49,7 +49,7 @@ Guard order is fixed by Nest: global guards (`APP_GUARD` throttler, then the mod
 | `ConfigModule` (global) | `src/app.module.ts` | `forRootAsync` of the auth and mail modules read `JWT_SECRET`, `FRONTEND_URL`, `SMTP_*`, `MAIL_FROM` |
 | `PasswordHasher`, `TokenService`, `EmailVerificationService`, `PasswordResetService`, `JwtBearerProvider`, `@Public`, `@Authenticate`, `@CurrentUser` | `@nestjs/authentication` | All hashing, tokens, links and codes (External behavior rows) |
 | `authenticationStoreContract()` | `@nestjs/authentication/testing` | The store tests: each Prisma store runs the package's own contract cases, races included (`concurrent: true`) |
-| `ThrottlerModule`, `ThrottlerGuard`, `getStorageToken()` | `@nestjs/throttler` | Two guard subclasses; tests clear `storage` between cases |
+| `ThrottlerModule`, `ThrottlerGuard`, `getStorageToken()` | `@nestjs/throttler` | Two guard subclasses; tests swap in a fresh storage between cases |
 | `Mailer`, `SmtpTransport`, `InMemoryMailTransport`, `html` | `@nestjs/mail` | SMTP in the app; the in-memory transport overrides the `MailTransport` provider in tests |
 
 ### Integration Points
@@ -291,7 +291,7 @@ The store tables carry `userId` with no foreign key to `User`: `authenticationSt
 | --- | --- | --- | --- |
 | A browser `<audio src>` cannot send a bearer header, so `GET /stream` becomes unusable from a plain `<audio>` tag | `src/http/rest/controller/media-player.controller.ts` | No web player until `user-library` | Accepted for this feature (Q7). `user-library` adds a short signed stream URL |
 | The throttler counts in process memory | `src/auth/throttler.config.ts` | With several instances, each counts alone | Single instance today. A Redis storage is a later change |
-| The e2e suite shares one throttler storage, so 100/min per IP could trip unrelated tests | `src/__test__/*` | Flaky 429s | Every e2e `afterEach` clears `module.get(getStorageToken()).storage` |
+| The e2e suite shares one throttler storage, so 100/min per IP could trip unrelated tests | `src/__test__/*` | Flaky 429s | Every e2e file overrides `getStorageToken()` with `ResettableThrottlerStorage` (`src/__test__/support/throttler.ts`) and resets it between tests. Clearing `storage` is not enough: `ThrottlerStorageService` keeps the hits in a second, private map (found in S8) |
 | Existing e2e files use fake timers set to 2023-01-01, while JWT `exp` uses `Date.now()` | `src/__test__/track-upload.e2e-spec.ts:44` | None if tokens are issued inside the fake clock | The auth helper issues tokens after the fake clock is set. Expiry tests advance the fake clock |
 | The `__Host-password_reset_tx` cookie is `Secure`. Browsers accept it on `http://localhost` and supertest sends it as given, but a non-localhost HTTP origin would drop it | package option `passwordReset.cookie` | Code reset fails outside HTTPS or localhost | Documented in README. Production runs on HTTPS |
 | The code flow refuses another origin unless it is in `session.trustedOrigins` | package `PasswordResetService.request` comment | A front on another origin gets 403 | `trustedOrigins: [FRONTEND_URL]` |
