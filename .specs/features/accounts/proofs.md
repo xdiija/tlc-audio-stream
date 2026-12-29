@@ -1,6 +1,6 @@
 # accounts proofs
 
-**HEAD**: c19d22d
+**HEAD**: 9f66ade
 **Tree**: clean
 **Shell**: /usr/bin/bash -o pipefail
 **Result**: 46 pass, 0 fail
@@ -59,31 +59,31 @@
 `Run unit` - exit 0
 
 ```
- ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize an MP4 1ms
- ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize text 0ms
- ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize an empty or too short prefix 0ms
+ ✓ src/http/rest/controller/media-player.controller.spec.ts > MediaPlayerController > PLAY-01 streams the audio stored under its url 161ms
+ ✓ src/http/rest/controller/media-player.controller.spec.ts > MediaPlayerController > PLAY-03 throws 404 when the audio does not exist 7ms
+ ✓ src/http/rest/controller/media-player.controller.spec.ts > MediaPlayerController > rethrows errors that are not domain exceptions 4ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.12 s to 26 with Math.round 4ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.6 s to 27 with Math.round 1ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.5 s to 27 with Math.round 0ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 417010 bytes as 408 KB 0ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1024 bytes as 1 KB 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1025 bytes as 2 KB 1ms
- ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > TRK-12 keeps the original error and logs the keys when deleting the files also fails 25ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1025 bytes as 2 KB 0ms
+ ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > TRK-12 keeps the original error and logs the keys when deleting the files also fails 22ms
 
  Test Files  9 passed (9)
       Tests  68 passed (68)
-   Start at  10:07:47
-   Duration  1.98s (transform 960ms, setup 0ms, import 7.14s, tests 642ms, environment 2ms)
+   Start at  11:52:21
+   Duration  1.97s (transform 740ms, setup 0ms, import 6.93s, tests 551ms, environment 2ms)
 ```
 
 `Run e2e` - exit 0
 
 ```
-      Tests  115 passed (115)
-   Start at  10:07:50
-   Duration  25.47s (transform 639ms, setup 0ms, import 10.31s, tests 13.16s, environment 2ms)
+      Tests  116 passed (116)
+   Start at  11:52:23
+   Duration  23.84s (transform 677ms, setup 0ms, import 9.30s, tests 12.67s, environment 1ms)
 
-[Nest] 239991  - 12/31/2022, 9:00:00 PM   ERROR [ExceptionsHandler] Error: database down
+[Nest] 262136  - 12/31/2022, 9:00:00 PM   ERROR [ExceptionsHandler] Error: database down
     at /home/djalma-leandro/Documents/codes/fakeSpotify/src/__test__/track-upload.e2e-spec.ts:414:9
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26
@@ -93,5 +93,5 @@
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:20
     at new Promise (<anonymous>)
     at runWithTimeout (file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2272:10)
-    at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64   Trace ID: 01856aa0-c828-7446-9348-eb0eedcedef6
+    at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64   Trace ID: 01856aa0-c828-75a3-8345-28bac662847e
 ```
