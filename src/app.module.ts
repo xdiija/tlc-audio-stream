@@ -21,6 +21,7 @@ import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MeController } from './http/rest/controller/me.controller.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
 import { TrackController } from './http/rest/controller/track.controller.js';
+import { MediaLinkSigner } from './http/rest/media/media-link.signer.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
 import { AccountMailer } from './mail/account.mailer.js';
 import { createMailOptions } from './mail/mail.config.js';
@@ -78,6 +79,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   providers: [
     { provide: APP_GUARD, useClass: IpThrottlerGuard },
     PrismaService,
+    MediaLinkSigner,
     MediaStorageService,
     MediaPlayerService,
     TrackRepository,

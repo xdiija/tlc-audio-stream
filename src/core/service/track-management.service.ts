@@ -7,6 +7,8 @@ import { TrackRepository } from '@src/persistence/repository/track.repository.js
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
 
 export interface CreateTrackData {
+  /** The uploader: always the signed-in user, never a field of the request. */
+  ownerId: string;
   /** As the client sent them; `TrackEntity` checks them. */
   title: unknown;
   artist: unknown;
@@ -33,6 +35,7 @@ export class TrackManagementService {
     }
 
     const track = TrackEntity.createNew({
+      ownerId: data.ownerId,
       title: data.title,
       artist: data.artist,
       audio: AudioEntity.createNew({
@@ -46,5 +49,14 @@ export class TrackManagementService {
     });
     await this.trackRepository.create(track);
     return track;
+  }
+
+  /** One page of the owner's tracks, newest first, and how many they have. */
+  async listTracks(
+    ownerId: string,
+    page: number,
+    limit: number,
+  ): Promise<{ items: TrackEntity[]; total: number }> {
+    return this.trackRepository.listForOwner(ownerId, page, limit);
   }
 }

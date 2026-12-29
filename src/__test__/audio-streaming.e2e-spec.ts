@@ -8,7 +8,7 @@ import { AppModule } from '@src/app.module.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
-import { signedInAgent } from '@src/__test__/support/auth.js';
+import { signedInAgent, signUp } from '@src/__test__/support/auth.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import fs from 'fs';
 import request from 'supertest';
@@ -81,7 +81,9 @@ describe('MediaPlayerController (e2e)', () => {
     await disk.put('audio/sample.mp3', sampleBytes, {
       contentType: 'audio/mpeg',
     });
+    const { user } = await signUp(app);
     return trackManagementService.createTrack({
+      ownerId: user.id,
       title: 'Silence',
       artist: 'Nobody',
       audioKey: 'audio/sample.mp3',
@@ -147,7 +149,9 @@ describe('MediaPlayerController (e2e)', () => {
         .field('artist', 'Nobody')
         .expect(HttpStatus.CREATED);
 
-      const stored = await disk.get(upload.body.audio.url);
+      // Responses carry no storage key (user-library RESP-02): read it from the saved row.
+      const saved = await trackRepository.findById(upload.body.id);
+      const stored = await disk.get(saved!.getAudio().getUrl());
       const storedBytes = Buffer.concat(await stored.body.toArray());
       expect(Buffer.compare(storedBytes, sampleBytes)).toBe(0);
 

@@ -30,6 +30,7 @@ export class TrackRepository {
       await this.model.create({
         data: {
           id: track.getId(),
+          userId: track.getOwnerId(),
           title: track.getTitle(),
           artist: track.getArtist(),
           createdAt: track.getCreatedAt(),
@@ -59,6 +60,38 @@ export class TrackRepository {
     }
   }
 
+  /**
+   * One page of the owner's tracks, newest first (ties by id), and how many they have. A page
+   * past the end costs one count and no `OFFSET` (LIB-04).
+   */
+  async listForOwner(
+    ownerId: string,
+    page: number,
+    limit: number,
+  ): Promise<{ items: TrackEntity[]; total: number }> {
+    try {
+      const total = await this.model.count({ where: { userId: ownerId } });
+      if ((page - 1) * limit >= total) {
+        return { items: [], total };
+      }
+      const rows = await this.model.findMany({
+        where: { userId: ownerId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: trackInclude,
+      });
+      return {
+        items: rows.flatMap((row) =>
+          row.Audio ? [this.mapToEntity(row, row.Audio)] : [],
+        ),
+        total,
+      };
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
   /** Deletes every track. Audio and cover rows go with it (cascade). */
   async clear(): Promise<{ count: number }> {
     try {
@@ -74,6 +107,7 @@ export class TrackRepository {
   ): TrackEntity {
     return TrackEntity.createFrom({
       id: track.id,
+      ownerId: track.userId,
       title: track.title,
       artist: track.artist,
       createdAt: new Date(track.createdAt),

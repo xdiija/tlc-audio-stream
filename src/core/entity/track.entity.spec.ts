@@ -9,7 +9,12 @@ describe('TrackEntity.createNew', () => {
     duration: 26,
   });
   const create = (title: unknown, artist: unknown) =>
-    TrackEntity.createNew({ title, artist, audio });
+    TrackEntity.createNew({
+      ownerId: '00000000-0000-4000-8000-000000000001',
+      title,
+      artist,
+      audio,
+    });
 
   it.each([
     ['missing', undefined],

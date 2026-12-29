@@ -116,7 +116,7 @@ sequenceDiagram
   - `create(track)` - writes `userId`; Prisma `P2003` (FK) → `OwnerNotFoundException`, checked before `handleAndThrowError` flattens the error
   - `findForOwner(id, ownerId)` - `findFirst({ where: { id, userId } })`
   - `findById(id)` - as today
-  - `listForOwner(ownerId, page, limit)` - `count({ where: { userId } })` first; when `(page - 1) * limit >= total` (any `page` past the end, however large) it returns `{ items: [], total }` without a second query, so no huge `OFFSET` reaches Postgres. Otherwise `findMany({ where: { userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit, include })`, both in one `$transaction`
+  - `listForOwner(ownerId, page, limit)` - `count({ where: { userId } })` first; when `(page - 1) * limit >= total` (any `page` past the end, however large) it returns `{ items: [], total }` without a second query, so no huge `OFFSET` reaches Postgres. Otherwise `findMany({ where: { userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit, include })`. Two reads, no transaction: an upload landing between them shifts `total` by one, which the next request corrects
   - `deleteForOwner(id, ownerId): string[] | undefined` - one `delete({ where: { id, userId }, include: { Audio: true, Cover: true } })`; `P2025` → `undefined`. A single statement, so of two concurrent deletes exactly one gets the row (DEL-03)
 
 ### UserRepository.delete (extended)

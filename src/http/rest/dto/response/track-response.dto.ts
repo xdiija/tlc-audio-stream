@@ -8,14 +8,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/** No `url`: the link to play comes from `GET /tracks/:id/stream-url` (RESP-01). */
 export class AudioResponseDto {
   @IsUUID(4)
   @Expose()
   id: string;
-
-  @IsString()
-  @Expose()
-  url: string;
 
   @IsInt()
   @Expose()
@@ -27,6 +24,7 @@ export class CoverResponseDto {
   @Expose()
   id: string;
 
+  /** A signed link to the cover, valid for 1 hour (RESP-01). */
   @IsString()
   @Expose()
   url: string;
@@ -68,4 +66,23 @@ export class TrackResponseDto {
   @IsDate()
   @Expose()
   updatedAt: Date;
+}
+
+export class TrackListResponseDto {
+  @ValidateNested({ each: true })
+  @Type(() => TrackResponseDto)
+  @Expose()
+  items: TrackResponseDto[];
+
+  @IsInt()
+  @Expose()
+  page: number;
+
+  @IsInt()
+  @Expose()
+  limit: number;
+
+  @IsInt()
+  @Expose()
+  total: number;
 }

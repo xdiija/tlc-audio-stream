@@ -10,7 +10,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
 
 ## Slices
 
-- [ ] **S1** An upload belongs to its user, who lists it with a signed cover link - OWN-01, OWN-02, LIB-01, LIB-02, RESP-01
+- [x] **S1** An upload belongs to its user, who lists it with a signed cover link - OWN-01, OWN-02, LIB-01, LIB-02, RESP-01
   Where:
   - Migration `user_library` (`--create-only`, `DELETE FROM "Track"` before the `ALTER`, then `migrate deploy`).
   - `TrackEntity.ownerId`; `TrackRepository.create` (writes `userId`) and `listForOwner`; `TrackManagementService.createTrack` (owner) and `listTracks`.

@@ -95,14 +95,16 @@ describe('TrackController (e2e)', () => {
         title: 'Silence',
         artist: 'Nobody',
         duration: 26,
+        // No storage key: the cover is a signed link (user-library RESP-01).
         audio: {
           id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-          url: expect.any(String),
           sizeInKb: Math.ceil(SAMPLE_MP3_BYTES / 1024),
         },
         cover: {
           id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-          url: expect.any(String),
+          url: expect.stringMatching(
+            /^http:\/\/api\.test\/media\/[\w-]+\.[\w-]{43}$/,
+          ),
         },
         createdAt: expect.stringMatching(/^2023-01-01T/),
         updatedAt: expect.stringMatching(/^2023-01-01T/),
@@ -117,20 +119,17 @@ describe('TrackController (e2e)', () => {
 
     it('TRK-02 stores the audio under audio/<uuid>.mp3 and the cover under covers/<uuid>.jpg', async () => {
       const response = await uploadSample().expect(HttpStatus.CREATED);
-
-      expect(response.body.audio.url).toMatch(/^audio\/[0-9a-f-]{36}\.mp3$/);
-      expect(response.body.cover.url).toMatch(/^covers\/[0-9a-f-]{36}\.jpg$/);
-      expect(disk.keys()).toEqual(
-        expect.arrayContaining([
-          response.body.audio.url,
-          response.body.cover.url,
-        ]),
-      );
-      expect(disk.keys()).toHaveLength(2);
-
+      // The keys are read from the saved row: responses carry none (user-library RESP-02).
       const saved = await trackRepository.findById(response.body.id);
-      expect(saved?.getAudio().getUrl()).toBe(response.body.audio.url);
-      expect(saved?.getCover()?.getUrl()).toBe(response.body.cover.url);
+      const audioKey = saved?.getAudio().getUrl();
+      const coverKey = saved?.getCover()?.getUrl();
+
+      expect(audioKey).toMatch(/^audio\/[0-9a-f-]{36}\.mp3$/);
+      expect(coverKey).toMatch(/^covers\/[0-9a-f-]{36}\.jpg$/);
+      expect(disk.keys()).toEqual(expect.arrayContaining([audioKey, coverKey]));
+      expect(disk.keys()).toHaveLength(2);
+      expect(saved?.getAudio().getId()).toBe(response.body.audio.id);
+      expect(saved?.getCover()?.getId()).toBe(response.body.cover.id);
     });
 
     it('TRK-04 saves and returns the duration read from the MP3, rounded to whole seconds', async () => {
@@ -159,10 +158,10 @@ describe('TrackController (e2e)', () => {
         .expect(HttpStatus.CREATED);
 
       expect(response.body.cover).toBeNull();
-      expect(response.body.audio.url).toMatch(/^audio\/.+\.mp3$/);
       const saved = await trackRepository.findById(response.body.id);
+      expect(saved?.getAudio().getUrl()).toMatch(/^audio\/.+\.mp3$/);
       expect(saved?.getCover()).toBeUndefined();
-      expect(disk.keys()).toEqual([response.body.audio.url]);
+      expect(disk.keys()).toEqual([saved?.getAudio().getUrl()]);
     });
 
     it('TRK-05 rejects a request without audio with 400 and deletes the cover', async () => {

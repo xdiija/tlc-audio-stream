@@ -3,6 +3,7 @@ import type { StoredUpload } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
+import { MediaLinkSigner } from '@src/http/rest/media/media-link.signer.js';
 import { TrackController } from './track.controller.js';
 
 function storedUpload(
@@ -28,6 +29,13 @@ describe('TrackController', () => {
   const audio = storedUpload('audio/a.mp3', 'audio/mpeg', 417010);
   const cover = storedUpload('covers/a.jpg', 'image/jpeg');
   const body = { title: 'Silence', artist: 'Nobody' };
+  const user = {
+    id: '00000000-0000-4000-8000-000000000001',
+    email: 'a@example.com',
+    name: 'A',
+    emailVerified: true,
+    createdAt: new Date(),
+  };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -36,6 +44,7 @@ describe('TrackController', () => {
       providers: [
         { provide: TrackManagementService, useValue: trackManagementService },
         { provide: MediaStorageService, useValue: mediaStorageService },
+        { provide: MediaLinkSigner, useValue: { sign: vi.fn() } },
       ],
     }).compile();
     controller = module.get(TrackController);
@@ -55,7 +64,7 @@ describe('TrackController', () => {
       .mockImplementation(() => undefined);
 
     await expect(
-      controller.uploadTrack(body, { audio: [audio], cover: [cover] }),
+      controller.uploadTrack(user, body, { audio: [audio], cover: [cover] }),
     ).rejects.toThrow('database down');
 
     expect(mediaStorageService.delete).toHaveBeenCalledWith([

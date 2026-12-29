@@ -2,23 +2,31 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Logger,
   PayloadTooLargeException,
   Post,
+  Query,
   UploadedFiles,
   UseFilters,
   UseInterceptors,
 } from '@nestjs/common';
-import { Authenticate } from '@nestjs/authentication';
+import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
+import type { TrackEntity } from '@src/core/entity/track.entity.js';
+import type { AuthUser } from '@src/core/entity/user.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
 import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
-import { TrackResponseDto } from '@src/http/rest/dto/response/track-response.dto.js';
+import {
+  TrackListResponseDto,
+  TrackResponseDto,
+} from '@src/http/rest/dto/response/track-response.dto.js';
+import { MediaLinkSigner } from '@src/http/rest/media/media-link.signer.js';
 import { UploadErrorFilter } from '@src/http/rest/filter/upload-error.filter.js';
 import { RestResponseInterceptor } from '@src/http/rest/interceptor/rest-response.interceptor.js';
 import {
@@ -40,7 +48,30 @@ export class TrackController {
   constructor(
     private readonly trackManagementService: TrackManagementService,
     private readonly mediaStorageService: MediaStorageService,
+    private readonly mediaLinkSigner: MediaLinkSigner,
   ) {}
+
+  /** The signed-in user's tracks, newest first (LIB-01, LIB-02). */
+  @Get()
+  @UseInterceptors(new RestResponseInterceptor(TrackListResponseDto))
+  async listTracks(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { page?: unknown; limit?: unknown },
+  ): Promise<TrackListResponseDto> {
+    const page = query.page === undefined ? 1 : Number(query.page);
+    const limit = query.limit === undefined ? 20 : Number(query.limit);
+    const { items, total } = await this.trackManagementService.listTracks(
+      user.id,
+      page,
+      limit,
+    );
+    return {
+      items: items.map((track) => this.toTrackResponse(track)),
+      page,
+      limit,
+      total,
+    };
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -49,6 +80,7 @@ export class TrackController {
   )
   @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
   async uploadTrack(
+    @CurrentUser() user: AuthUser,
     @Body() body: { title?: unknown; artist?: unknown },
     // Undefined when the request is not multipart: that is a request without audio.
     @UploadedFiles()
@@ -77,6 +109,8 @@ export class TrackController {
       }
 
       const track = await this.trackManagementService.createTrack({
+        // The owner comes from the access token only (OWN-01).
+        ownerId: user.id,
         title: body.title,
         artist: body.artist,
         // Object keys in the MinIO bucket, not file-system paths.
@@ -84,23 +118,7 @@ export class TrackController {
         audioBytes: audioFile.size,
         coverKey: coverFile?.key,
       });
-      const audio = track.getAudio();
-      const cover = track.getCover();
-
-      return {
-        id: track.getId(),
-        title: track.getTitle(),
-        artist: track.getArtist(),
-        duration: audio.getDuration(),
-        audio: {
-          id: audio.getId(),
-          url: audio.getUrl(),
-          sizeInKb: audio.getSizeInKb(),
-        },
-        cover: cover ? { id: cover.getId(), url: cover.getUrl() } : null,
-        createdAt: track.getCreatedAt(),
-        updatedAt: track.getUpdatedAt(),
-      };
+      return this.toTrackResponse(track);
     } catch (error) {
       // The files are already in the bucket at this point; don't leave orphans behind.
       await this.deleteStoredFiles(storedKeys);
@@ -113,6 +131,27 @@ export class TrackController {
       }
       throw error;
     }
+  }
+
+  /** A track as every route answers it: no storage key, a signed cover link (RESP-01). */
+  private toTrackResponse(track: TrackEntity): TrackResponseDto {
+    const audio = track.getAudio();
+    const cover = track.getCover();
+    return {
+      id: track.getId(),
+      title: track.getTitle(),
+      artist: track.getArtist(),
+      duration: audio.getDuration(),
+      audio: { id: audio.getId(), sizeInKb: audio.getSizeInKb() },
+      cover: cover
+        ? {
+            id: cover.getId(),
+            url: this.mediaLinkSigner.sign(track.getId(), 'cover').url,
+          }
+        : null,
+      createdAt: track.getCreatedAt(),
+      updatedAt: track.getUpdatedAt(),
+    };
   }
 
   /** A failed clean-up is logged with its keys; the request's own error is what the client gets. */

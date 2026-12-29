@@ -8,6 +8,8 @@ import { InvalidTrackException } from '@src/core/exception/invalid-track.excepti
 import { randomUUID } from 'crypto';
 
 export interface TrackEntityProps extends BaseEntityProps {
+  /** The id of the user the track belongs to. */
+  ownerId: string;
   title: string;
   artist: string;
   audio: AudioEntity;
@@ -26,6 +28,7 @@ export type NewTrackEntity = Omit<
 export class TrackEntity extends BaseEntity {
   static readonly MAX_TEXT_LENGTH = 200;
 
+  private ownerId: TrackEntityProps['ownerId'];
   private title: TrackEntityProps['title'];
   private artist: TrackEntityProps['artist'];
   private audio: TrackEntityProps['audio'];
@@ -33,6 +36,7 @@ export class TrackEntity extends BaseEntity {
 
   private constructor(data: TrackEntityProps) {
     super(data);
+    this.ownerId = data.ownerId;
     this.title = data.title;
     this.artist = data.artist;
     this.audio = data.audio;
@@ -43,6 +47,7 @@ export class TrackEntity extends BaseEntity {
   static createNew(data: NewTrackEntity, id = randomUUID()): TrackEntity {
     return new TrackEntity({
       id,
+      ownerId: data.ownerId,
       title: TrackEntity.checkText(data.title),
       artist: TrackEntity.checkText(data.artist),
       audio: data.audio,
@@ -55,6 +60,7 @@ export class TrackEntity extends BaseEntity {
   static createFrom(data: TrackEntityProps): TrackEntity {
     return new TrackEntity({
       id: data.id,
+      ownerId: data.ownerId,
       title: data.title,
       artist: data.artist,
       audio: data.audio,
@@ -95,6 +101,10 @@ export class TrackEntity extends BaseEntity {
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };
+  }
+
+  getOwnerId(): string {
+    return this.ownerId;
   }
 
   getTitle(): string {

@@ -14,8 +14,13 @@ model Track {
   deletedAt DateTime? @db.Timestamp(6)
   title     String    @db.VarChar
   artist    String    @db.VarChar
+  /// The owner. Deleting the user deletes their tracks (and, through Track, the audio and cover rows).
+  userId    String    @db.Uuid
+  User      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   Audio     Audio?
   Cover     Cover?
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model Audio {
@@ -49,6 +54,7 @@ model User {
   emailVerifiedAt DateTime?      @db.Timestamp(6)
   createdAt       DateTime       @default(now()) @db.Timestamp(6)
   updatedAt       DateTime       @default(now()) @db.Timestamp(6)
+  Track           Track[]
 }
 
 /// A refresh token of `@nestjs/authentication`, stored by its SHA-256. `userId` has no foreign key:
