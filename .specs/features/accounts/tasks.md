@@ -22,7 +22,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - Shared e2e helper `src/__test__/support/auth.ts`.
   - `track-upload` and `audio-streaming` e2e send the helper's bearer token.
   Gate also runs: `yarn vitest run --config ./vitest.config.e2e.ts src/__test__/track-upload.e2e-spec.ts src/__test__/audio-streaming.e2e-spec.ts --reporter=verbose`
-- [ ] **S2** Sign-up validation and duplicate email - AUTH-02, AUTH-03, AUTH-04, AUTH-05
+- [x] **S2** Sign-up validation and duplicate email - AUTH-02, AUTH-03, AUTH-04, AUTH-05
   Where: `UserEntity.normalizeEmail` and `checkPassword`. The P2002 race maps to 409.
 - [ ] **S3** Log in, token lifetimes - AUTH-08, AUTH-09, AUTH-15
   Where: `AccountService.login` (a malformed email counts as unknown, `needsRehash`), `POST /auth/login`. `refreshToken.absoluteTtl: '30d'`.

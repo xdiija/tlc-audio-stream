@@ -2,6 +2,7 @@ import {
   BaseEntity,
   type BaseEntityProps,
 } from '@src/core/entity/base.entity.js';
+import { InvalidAccountException } from '@src/core/exception/invalid-account.exception.js';
 import { randomUUID } from 'crypto';
 
 export interface UserEntityProps extends BaseEntityProps {
@@ -12,8 +13,9 @@ export interface UserEntityProps extends BaseEntityProps {
 }
 
 export type NewUserEntity = {
-  email: string;
-  name: string;
+  /** Checked here: whatever the client sent. */
+  email: unknown;
+  name: unknown;
   passwordHash: string;
 };
 
@@ -26,7 +28,14 @@ export type AuthUser = {
   createdAt: Date;
 };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export class UserEntity extends BaseEntity {
+  static readonly MAX_EMAIL_LENGTH = 254;
+  static readonly MIN_PASSWORD_LENGTH = 8;
+  static readonly MAX_PASSWORD_LENGTH = 128;
+  static readonly MAX_NAME_LENGTH = 100;
+
   private email: UserEntityProps['email'];
   private name: UserEntityProps['name'];
   private passwordHash: UserEntityProps['passwordHash'];
@@ -40,11 +49,12 @@ export class UserEntity extends BaseEntity {
     this.emailVerifiedAt = data.emailVerifiedAt;
   }
 
-  static createNew(data: NewUserEntity, id = randomUUID()): UserEntity {
+  /** Throws `InvalidAccountException` for an email or a name outside its bounds. */
+  static createNew(data: NewUserEntity, id: string = randomUUID()): UserEntity {
     return new UserEntity({
       id,
       email: UserEntity.normalizeEmail(data.email),
-      name: data.name.trim(),
+      name: UserEntity.checkName(data.name),
       passwordHash: data.passwordHash,
       emailVerifiedAt: null,
       createdAt: new Date(),
@@ -64,9 +74,50 @@ export class UserEntity extends BaseEntity {
     });
   }
 
-  /** The form every email is stored and compared in, the same as `@nestjs/authentication`'s (AUTH-06). */
-  static normalizeEmail(email: string): string {
-    return email.trim().normalize('NFC').toLowerCase();
+  /**
+   * The form every email is stored and compared in: trimmed, NFC, lowercased, the same as
+   * `@nestjs/authentication`'s (AUTH-06). Throws `InvalidAccountException` unless the result is
+   * a valid address of at most 254 characters (AUTH-02).
+   */
+  static normalizeEmail(email: unknown): string {
+    if (typeof email !== 'string') {
+      throw new InvalidAccountException('email must be a valid email address.');
+    }
+    const normalized = email.trim().normalize('NFC').toLowerCase();
+    if (
+      normalized.length > UserEntity.MAX_EMAIL_LENGTH ||
+      !EMAIL_PATTERN.test(normalized)
+    ) {
+      throw new InvalidAccountException(
+        `email must be a valid email address of at most ${UserEntity.MAX_EMAIL_LENGTH} characters.`,
+      );
+    }
+    return normalized;
+  }
+
+  /** Throws `InvalidAccountException` unless it is a string of 8 to 128 characters (AUTH-03). */
+  static checkPassword(password: unknown): string {
+    if (
+      typeof password !== 'string' ||
+      password.length < UserEntity.MIN_PASSWORD_LENGTH ||
+      password.length > UserEntity.MAX_PASSWORD_LENGTH
+    ) {
+      throw new InvalidAccountException(
+        `password must be a string of ${UserEntity.MIN_PASSWORD_LENGTH} to ${UserEntity.MAX_PASSWORD_LENGTH} characters.`,
+      );
+    }
+    return password;
+  }
+
+  /** Throws `InvalidAccountException` unless it is a string of 1 to 100 characters after trim (AUTH-04). */
+  private static checkName(name: unknown): string {
+    const trimmed = typeof name === 'string' ? name.trim() : '';
+    if (trimmed === '' || trimmed.length > UserEntity.MAX_NAME_LENGTH) {
+      throw new InvalidAccountException(
+        `name must be a string of 1 to ${UserEntity.MAX_NAME_LENGTH} characters.`,
+      );
+    }
+    return trimmed;
   }
 
   serialize(): AuthUser {

@@ -83,6 +83,76 @@ describe('Accounts (e2e)', () => {
     });
   });
 
+  describe('POST /auth/signup validation', () => {
+    const valid = {
+      email: 'carla@example.com',
+      password: TEST_PASSWORD,
+      name: 'Carla',
+    };
+
+    async function expectRefused(body: Record<string, unknown>) {
+      const response = await request(app.getHttpServer())
+        .post('/auth/signup')
+        .send(body)
+        .expect(HttpStatus.BAD_REQUEST);
+      expect(await prisma.user.count()).toBe(0);
+      return response;
+    }
+
+    it('AUTH-02 answers 400 for an invalid email and creates no account', async () => {
+      await expectRefused({ ...valid, email: 'not-an-email' });
+      await expectRefused({ ...valid, email: 42 });
+      await expectRefused({
+        ...valid,
+        email: `${'a'.repeat(243)}@example.com`,
+      });
+      await expectRefused({ password: valid.password, name: valid.name });
+    });
+
+    it('AUTH-03 answers 400 for a password outside 8 to 128 characters and creates no account', async () => {
+      await expectRefused({ ...valid, password: '1234567' });
+      await expectRefused({ ...valid, password: 'a'.repeat(129) });
+      await expectRefused({ ...valid, password: 12345678 });
+    });
+
+    it('AUTH-04 answers 400 for a name outside 1 to 100 characters and creates no account', async () => {
+      await expectRefused({ ...valid, name: '   ' });
+      await expectRefused({ ...valid, name: 'a'.repeat(101) });
+      await expectRefused({ ...valid, name: ['Carla'] });
+    });
+
+    it('AUTH-04 accepts a name of 100 characters after trim', async () => {
+      const { user } = await signUp(app, { name: ` ${'n'.repeat(100)} ` });
+      expect(user.name).toBe('n'.repeat(100));
+    });
+
+    it('AUTH-05 answers 409 "Email already registered." for an email in another case and spacing', async () => {
+      await signUp(app, { email: 'dani@example.com' });
+
+      const response = await request(app.getHttpServer())
+        .post('/auth/signup')
+        .send({ ...valid, email: '  DANI@Example.com ' })
+        .expect(HttpStatus.CONFLICT);
+
+      expect(response.body.message).toBe('Email already registered.');
+      expect(await prisma.user.count()).toBe(1);
+    });
+
+    it('AUTH-05 lets only one of two simultaneous sign-ups with one email through', async () => {
+      const statuses = await Promise.all(
+        [1, 2].map(async () => {
+          const response = await request(app.getHttpServer())
+            .post('/auth/signup')
+            .send({ ...valid, email: 'race@example.com' });
+          return response.status;
+        }),
+      );
+
+      expect([...statuses].sort((a, b) => a - b)).toEqual([201, 409]);
+      expect(await prisma.user.count()).toBe(1);
+    });
+  });
+
   describe('GET /me', () => {
     it('AUTH-14 answers 200 with the token user, unverified', async () => {
       const { user, accessToken } = await signUp(app, {
