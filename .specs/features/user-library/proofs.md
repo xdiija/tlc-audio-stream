@@ -1,6 +1,6 @@
 # user-library proofs
 
-**HEAD**: 1d3bd2a
+**HEAD**: 6aeda60
 **Tree**: clean
 **Shell**: /usr/bin/bash -o pipefail
 **Result**: 32 pass, 0 fail
@@ -47,29 +47,29 @@
 ```
  ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize text 0ms
  ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize an empty or too short prefix 0ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.12 s to 26 with Math.round 6ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.12 s to 26 with Math.round 3ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.6 s to 27 with Math.round 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.5 s to 27 with Math.round 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 417010 bytes as 408 KB 1ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.5 s to 27 with Math.round 0ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 417010 bytes as 408 KB 0ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1024 bytes as 1 KB 1ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1025 bytes as 2 KB 1ms
- ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > TRK-12 keeps the original error and logs the keys when deleting the files also fails 25ms
- ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > OWN-03 answers 401 and deletes the uploaded files when the owner is gone at save time 5ms
+ ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > TRK-12 keeps the original error and logs the keys when deleting the files also fails 29ms
+ ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > OWN-03 answers 401 and deletes the uploaded files when the owner is gone at save time 4ms
 
  Test Files  9 passed (9)
       Tests  81 passed (81)
-   Start at  15:34:59
-   Duration  2.59s (transform 1.06s, setup 0ms, import 8.55s, tests 623ms, environment 3ms)
+   Start at  15:39:38
+   Duration  1.98s (transform 893ms, setup 0ms, import 6.24s, tests 451ms, environment 2ms)
 ```
 
 `Run e2e` - exit 0
 
 ```
       Tests  160 passed (160)
-   Start at  15:35:03
-   Duration  26.67s (transform 743ms, setup 0ms, import 9.01s, tests 16.00s, environment 1ms)
+   Start at  15:39:41
+   Duration  25.14s (transform 707ms, setup 0ms, import 8.09s, tests 15.49s, environment 1ms)
 
-[Nest] 295594  - 12/31/2022, 9:00:00 PM   ERROR [ExceptionsHandler] Error: database down
+[Nest] 297776  - 12/31/2022, 9:00:00 PM   ERROR [ExceptionsHandler] Error: database down
     at /home/djalma-leandro/Documents/codes/fakeSpotify/src/__test__/track-upload.e2e-spec.ts:446:9
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26
@@ -79,5 +79,5 @@
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:20
     at new Promise (<anonymous>)
     at runWithTimeout (file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2272:10)
-    at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64   Trace ID: 01856aa0-c828-7482-8e46-2f22e413200b
+    at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64   Trace ID: 01856aa0-c828-755e-b454-ba99d7a6da08
 ```
