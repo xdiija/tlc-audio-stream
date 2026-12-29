@@ -7,8 +7,8 @@ import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 export class UserRepository {
   private readonly model: PrismaService['user'];
 
-  constructor(prismaService: PrismaService) {
-    this.model = prismaService.user;
+  constructor(private readonly prisma: PrismaService) {
+    this.model = prisma.user;
   }
 
   async create(user: UserEntity): Promise<UserEntity> {
@@ -45,9 +45,13 @@ export class UserRepository {
     });
   }
 
-  /** Deletes every user. Their refresh tokens go with them (cascade). */
-  async clear(): Promise<{ count: number }> {
-    return this.model.deleteMany();
+  /** Deletes every user and every stored token (tests). */
+  async clear(): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany(),
+      this.prisma.revokedRefreshFamily.deleteMany(),
+      this.model.deleteMany(),
+    ]);
   }
 
   private mapToEntity(row: User): UserEntity {

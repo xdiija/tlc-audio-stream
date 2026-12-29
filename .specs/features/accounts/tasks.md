@@ -26,7 +26,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   Where: `UserEntity.normalizeEmail` and `checkPassword`. The P2002 race maps to 409.
 - [x] **S3** Log in, token lifetimes - AUTH-08, AUTH-09, AUTH-15
   Where: `AccountService.login` (a malformed email counts as unknown, `needsRehash`), `POST /auth/login`. `refreshToken.absoluteTtl: '30d'`.
-- [ ] **S4** Refresh and logout - AUTH-10, AUTH-11, AUTH-12, AUTH-17
+- [x] **S4** Refresh and logout - AUTH-10, AUTH-11, AUTH-12, AUTH-17
   Where: `POST /auth/refresh`, `POST /auth/logout`.
 - [ ] **S5** Email verification, SMTP and Mailpit - VER-01, VER-02, VER-03, VER-04, VER-05, MAIL-01, MAIL-02
   Where:

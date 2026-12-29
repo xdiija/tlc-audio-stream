@@ -214,6 +214,95 @@ describe('Accounts (e2e)', () => {
     });
   });
 
+  describe('POST /auth/refresh and /auth/logout', () => {
+    const refresh = (refreshToken: unknown) =>
+      request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
+    const me = (accessToken: string) =>
+      request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${accessToken}`);
+
+    it('AUTH-10 answers 200 with a new pair and spends the token sent', async () => {
+      const { user, refreshToken } = await signUp(app);
+
+      const response = await refresh(refreshToken).expect(HttpStatus.OK);
+
+      expect(response.body).toEqual({
+        accessToken: expect.any(String),
+        refreshToken: expect.any(String),
+        expiresIn: 900,
+      });
+      expect(response.body.refreshToken).not.toBe(refreshToken);
+      await me(response.body.accessToken).expect(HttpStatus.OK);
+      const rows = await prisma.refreshToken.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(rows).toHaveLength(2);
+      expect(rows.filter((row) => row.usedAt !== null)).toHaveLength(1);
+    });
+
+    it('AUTH-11 answers 401 to a spent token and then refuses its successor too', async () => {
+      const { refreshToken } = await signUp(app);
+      const first = await refresh(refreshToken).expect(HttpStatus.OK);
+
+      await refresh(refreshToken).expect(HttpStatus.UNAUTHORIZED);
+
+      await refresh(first.body.refreshToken).expect(HttpStatus.UNAUTHORIZED);
+    });
+
+    it('AUTH-11 answers 401 to a token that was never issued', async () => {
+      await refresh('never-issued').expect(HttpStatus.UNAUTHORIZED);
+      await refresh(undefined).expect(HttpStatus.UNAUTHORIZED);
+    });
+
+    it("AUTH-12 ends only the logged-out device's sign-in", async () => {
+      const { user } = await signUp(app, { email: 'hugo@example.com' });
+      const login = () =>
+        request(app.getHttpServer())
+          .post('/auth/login')
+          .send({ email: 'hugo@example.com', password: TEST_PASSWORD })
+          .expect(HttpStatus.OK);
+      const phone = (await login()).body;
+      const laptop = (await login()).body;
+
+      await request(app.getHttpServer())
+        .post('/auth/logout')
+        .set('Authorization', `Bearer ${phone.accessToken}`)
+        .send({ refreshToken: phone.refreshToken })
+        .expect(HttpStatus.NO_CONTENT);
+
+      await refresh(phone.refreshToken).expect(HttpStatus.UNAUTHORIZED);
+      const renewed = await refresh(laptop.refreshToken).expect(HttpStatus.OK);
+      const meResponse = await me(renewed.body.accessToken).expect(
+        HttpStatus.OK,
+      );
+      expect(meResponse.body.id).toBe(user.id);
+    });
+
+    it('AUTH-12 answers 401 to a logout without an access token', async () => {
+      const { refreshToken } = await signUp(app);
+
+      await request(app.getHttpServer())
+        .post('/auth/logout')
+        .send({ refreshToken })
+        .expect(HttpStatus.UNAUTHORIZED);
+      await refresh(refreshToken).expect(HttpStatus.OK);
+    });
+
+    it('AUTH-17 keeps accepting an access token issued before the logout until it expires', async () => {
+      const { accessToken, refreshToken } = await signUp(app);
+
+      await request(app.getHttpServer())
+        .post('/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ refreshToken })
+        .expect(HttpStatus.NO_CONTENT);
+
+      await me(accessToken).expect(HttpStatus.OK);
+    });
+  });
+
   describe('token lifetimes', () => {
     afterEach(() => {
       vi.useRealTimers();
