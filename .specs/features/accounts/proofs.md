@@ -1,6 +1,6 @@
 # accounts proofs
 
-**HEAD**: befce59
+**HEAD**: c19d22d
 **Tree**: clean
 **Shell**: /usr/bin/bash -o pipefail
 **Result**: 46 pass, 0 fail
@@ -59,31 +59,31 @@
 `Run unit` - exit 0
 
 ```
- ✓ src/http/rest/controller/media-player.controller.spec.ts > MediaPlayerController > PLAY-01 streams the audio stored under its url 150ms
- ✓ src/http/rest/controller/media-player.controller.spec.ts > MediaPlayerController > PLAY-03 throws 404 when the audio does not exist 8ms
- ✓ src/http/rest/controller/media-player.controller.spec.ts > MediaPlayerController > rethrows errors that are not domain exceptions 6ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.12 s to 26 with Math.round 5ms
+ ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize an MP4 1ms
+ ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize text 0ms
+ ✓ src/http/rest/upload/audio-upload.options.spec.ts > detectMp3 > TRK-14 does not recognize an empty or too short prefix 0ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.12 s to 26 with Math.round 4ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.6 s to 27 with Math.round 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.5 s to 27 with Math.round 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 417010 bytes as 408 KB 1ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.5 s to 27 with Math.round 0ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 417010 bytes as 408 KB 0ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1024 bytes as 1 KB 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1025 bytes as 2 KB 0ms
- ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > TRK-12 keeps the original error and logs the keys when deleting the files also fails 24ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1025 bytes as 2 KB 1ms
+ ✓ src/http/rest/controller/track.controller.spec.ts > TrackController > TRK-12 keeps the original error and logs the keys when deleting the files also fails 25ms
 
  Test Files  9 passed (9)
       Tests  68 passed (68)
-   Start at  10:02:41
-   Duration  2.59s (transform 1.30s, setup 0ms, import 9.28s, tests 684ms, environment 3ms)
+   Start at  10:07:47
+   Duration  1.98s (transform 960ms, setup 0ms, import 7.14s, tests 642ms, environment 2ms)
 ```
 
 `Run e2e` - exit 0
 
 ```
-      Tests  114 passed (114)
-   Start at  10:02:44
-   Duration  25.14s (transform 676ms, setup 0ms, import 10.17s, tests 12.78s, environment 2ms)
+      Tests  115 passed (115)
+   Start at  10:07:50
+   Duration  25.47s (transform 639ms, setup 0ms, import 10.31s, tests 13.16s, environment 2ms)
 
-[Nest] 237571  - 12/31/2022, 9:00:00 PM   ERROR [ExceptionsHandler] Error: database down
+[Nest] 239991  - 12/31/2022, 9:00:00 PM   ERROR [ExceptionsHandler] Error: database down
     at /home/djalma-leandro/Documents/codes/fakeSpotify/src/__test__/track-upload.e2e-spec.ts:414:9
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26
@@ -93,5 +93,5 @@
     at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:20
     at new Promise (<anonymous>)
     at runWithTimeout (file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2272:10)
-    at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64   Trace ID: 01856aa0-c828-70c7-87a7-8d1b07c87658
+    at file:///home/djalma-leandro/Documents/codes/fakeSpotify/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64   Trace ID: 01856aa0-c828-7446-9348-eb0eedcedef6
 ```
