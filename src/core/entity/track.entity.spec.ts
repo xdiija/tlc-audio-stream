@@ -79,3 +79,38 @@ describe('TrackEntity.createNew', () => {
     expect(track.getArtist()).toHaveLength(200);
   });
 });
+
+describe('TrackEntity.downloadFileName', () => {
+  const named = (artist: string, title: string) =>
+    TrackEntity.createNew({
+      ownerId: '00000000-0000-4000-8000-000000000001',
+      title,
+      artist,
+      audio: AudioEntity.createNew({
+        url: 'audio/a.mp3',
+        sizeInKb: 408,
+        duration: 26,
+      }),
+    }).downloadFileName();
+
+  it('LINK-05 names the file "<artist> - <title>.mp3"', () => {
+    expect(named('Nobody', 'Silence')).toBe('Nobody - Silence.mp3');
+  });
+
+  it('LINK-05 replaces / \\ : * ? " < > | with _', () => {
+    expect(named('AC/DC', 'Back: In')).toBe('AC_DC - Back_ In.mp3');
+    expect(named('a\\b*c?d', '"e"<f>g|h')).toBe('a_b_c_d - _e__f_g_h.mp3');
+  });
+
+  it('LINK-05 replaces control characters with _', () => {
+    expect(named('Tab\there', 'New\nline\u0000\u007f')).toBe(
+      'Tab_here - New_line__.mp3',
+    );
+  });
+
+  it('LINK-05 keeps accents and every other character', () => {
+    expect(named('Caetano Veloso', 'Coração Vagabundo (ao vivo) & mais!')).toBe(
+      'Caetano Veloso - Coração Vagabundo (ao vivo) & mais!.mp3',
+    );
+  });
+});

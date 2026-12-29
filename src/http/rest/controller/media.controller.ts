@@ -38,18 +38,29 @@ export class MediaController {
     if (!claims) {
       throw new ForbiddenException('Invalid or expired link.');
     }
-    let key: string;
+    let media: Awaited<ReturnType<TrackManagementService['resolveMedia']>>;
     try {
-      ({ key } = await this.trackManagementService.resolveMedia(
+      media = await this.trackManagementService.resolveMedia(
         claims.trackId,
         claims.kind,
-      ));
+      );
     } catch (error) {
       if (error instanceof TrackNotFoundException) {
         throw new NotFoundException(error.message);
       }
       throw error;
     }
-    return this.mediaStorageService.stream(key, req, res);
+    // A download is an attachment named after the track (LINK-04); the others play or show inline.
+    return this.mediaStorageService.stream(
+      media.key,
+      req,
+      res,
+      claims.kind === 'download'
+        ? {
+            disposition: 'attachment',
+            filename: media.track.downloadFileName(),
+          }
+        : { disposition: 'inline' },
+    );
   }
 }

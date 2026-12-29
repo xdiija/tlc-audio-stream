@@ -93,7 +93,7 @@ describe('User library (e2e)', () => {
   async function savedTrack(
     ownerId: string,
     title: string,
-    { cover = true } = {},
+    { cover = true, artist = 'Nobody' } = {},
   ): Promise<TrackEntity> {
     const audioKey = `audio/${randomUUID()}.mp3`;
     await disk.put(audioKey, fs.readFileSync(SHORT_MP3), {
@@ -109,7 +109,7 @@ describe('User library (e2e)', () => {
     const track = TrackEntity.createNew({
       ownerId,
       title,
-      artist: 'Nobody',
+      artist,
       audio: AudioEntity.createNew({
         url: audioKey,
         sizeInKb: 17,
@@ -535,7 +535,7 @@ describe('User library (e2e)', () => {
       });
     });
 
-    it.each(['', '/stream-url'])(
+    it.each(['', '/stream-url', '/download-url'])(
       'LIB-06 answers GET /tracks/:id%s for another user’s track exactly as for a missing one',
       async (suffix) => {
         const a = await signedInUser(app);
@@ -578,5 +578,32 @@ describe('User library (e2e)', () => {
         expect(unverified.body.errorCode).toBe('email_unverified');
       },
     );
+  });
+
+  describe('download', () => {
+    it('LINK-04 downloads the MP3 as an attachment named "<artist> - <title>.mp3" from a 1-hour link', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-03-01T08:00:00.000Z'));
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Back: In Black', {
+        artist: 'AC/DC Ação',
+      });
+
+      const link = await a.api
+        .get(`/tracks/${track.getId()}/download-url`)
+        .expect(HttpStatus.OK);
+      const response = await follow(link.body.url).expect(HttpStatus.OK);
+
+      expect(link.body).toEqual({
+        url: expect.stringMatching(MEDIA_LINK),
+        expiresAt: '2026-03-01T09:00:00.000Z',
+      });
+      expect(response.headers['content-type']).toBe('audio/mpeg');
+      expect(response.headers['content-disposition']).toMatch(/^attachment;/);
+      expect(response.headers['content-disposition']).toContain(
+        `filename*=UTF-8''${encodeURIComponent('AC_DC Ação - Back_ In Black.mp3')}`,
+      );
+      expect(Buffer.compare(response.body, SHORT_MP3_BYTES)).toBe(0);
+    });
   });
 });

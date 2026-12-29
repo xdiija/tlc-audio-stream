@@ -98,6 +98,17 @@ export class TrackController {
     return this.mediaLinkSigner.sign(track.getId(), 'stream');
   }
 
+  /** A link that downloads the track for 1 hour, with no token: for `<a href>` (LINK-04). */
+  @Get(':id/download-url')
+  @UseInterceptors(new RestResponseInterceptor(MediaLinkResponseDto))
+  async downloadUrl(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MediaLinkResponseDto> {
+    const track = await this.ownTrack(user, id);
+    return this.mediaLinkSigner.sign(track.getId(), 'download');
+  }
+
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(

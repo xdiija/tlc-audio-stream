@@ -103,6 +103,18 @@ export class TrackEntity extends BaseEntity {
     };
   }
 
+  /**
+   * The name a download is saved as: `<artist> - <title>.mp3`, with each character a file name
+   * cannot hold (`/ \ : * ? " < > |` and control characters) replaced by `_` (LINK-05).
+   */
+  downloadFileName(): string {
+    const safe = (text: string) =>
+      // Control characters are matched on purpose: they are what gets replaced.
+      // oxlint-disable-next-line no-control-regex
+      text.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '_');
+    return `${safe(this.artist)} - ${safe(this.title)}.mp3`;
+  }
+
   getOwnerId(): string {
     return this.ownerId;
   }
