@@ -39,3 +39,70 @@ model Cover {
   trackId   String    @unique @db.Uuid
   Track     Track     @relation(fields: [trackId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
+
+model User {
+  id              String         @id @db.Uuid
+  /// Stored trimmed, in Unicode NFC and lowercased (AUTH-06).
+  email           String         @unique @db.VarChar
+  name            String         @db.VarChar
+  passwordHash    String         @db.VarChar
+  emailVerifiedAt DateTime?      @db.Timestamp(6)
+  createdAt       DateTime       @default(now()) @db.Timestamp(6)
+  updatedAt       DateTime       @default(now()) @db.Timestamp(6)
+}
+
+/// A refresh token of `@nestjs/authentication`, stored by its SHA-256. `userId` has no foreign key:
+/// the package's store contract saves tokens for ids that are not users. Deleting an account
+/// deletes its tokens explicitly (`UserRepository.delete`).
+model RefreshToken {
+  id              String    @id @db.VarChar
+  familyId        String    @db.VarChar
+  userId          String    @db.VarChar
+  createdAt       DateTime  @db.Timestamp(6)
+  expiresAt       DateTime  @db.Timestamp(6)
+  familyExpiresAt DateTime  @db.Timestamp(6)
+  usedAt          DateTime? @db.Timestamp(6)
+  claims          Json?
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Kept apart from the tokens, so a revocation also covers tokens of the family saved after it.
+model RevokedRefreshFamily {
+  familyId        String    @id @db.VarChar
+  familyExpiresAt DateTime? @db.Timestamp(6)
+  revokedAt       DateTime  @default(now()) @db.Timestamp(6)
+}
+
+/// A password-reset or email-verification token of `@nestjs/authentication`, stored by its SHA-256.
+/// `userId` has no foreign key, for the same reason as `RefreshToken`.
+model EmailToken {
+  id          String   @id @db.VarChar
+  purpose     String   @db.VarChar
+  userId      String   @db.VarChar
+  email       String   @db.VarChar
+  fingerprint String?  @db.VarChar
+  createdAt   DateTime @db.Timestamp(6)
+  expiresAt   DateTime @db.Timestamp(6)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+/// A code emailed with a password-reset link (`@nestjs/authentication`'s `magicLinkCodes` store).
+model ResetCode {
+  id        String   @id @db.VarChar
+  key       String   @db.VarChar
+  hash      String   @db.VarChar
+  linkId    String   @db.VarChar
+  purpose   String?  @db.VarChar
+  email     String   @db.VarChar
+  attempts  Int
+  createdAt DateTime @db.Timestamp(6)
+  expiresAt DateTime @db.Timestamp(6)
+
+  @@index([key])
+  @@index([email, purpose])
+  @@index([expiresAt])
+}

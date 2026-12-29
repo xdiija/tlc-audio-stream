@@ -11,6 +11,7 @@ import {
   UseFilters,
   UseInterceptors,
 } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
@@ -29,7 +30,9 @@ import {
 } from '@src/http/rest/upload/audio-upload.options.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 
+// Only a signed-in user with a verified email (VER-05); the guards run before multer stores anything.
 @Controller('tracks')
+@Authenticate({ verifiedEmail: true })
 @UseFilters(UploadErrorFilter)
 export class TrackController {
   private readonly logger = new Logger(TrackController.name);

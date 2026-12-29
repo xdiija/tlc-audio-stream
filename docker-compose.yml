@@ -27,6 +27,15 @@ services:
     volumes:
       - .minio:/data
 
+  # Mailpit: catches every email the app sends in development (MAIL-02).
+  # SMTP on localhost:1025, inbox at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: fakeflix-mailpit
+    ports:
+      - '1025:1025' # SMTP (the app's SMTP_PORT)
+      - '8025:8025' # Web inbox
+
   # One-shot: creates the private bucket on first boot, then exits.
   createbuckets:
     image: minio/mc:latest

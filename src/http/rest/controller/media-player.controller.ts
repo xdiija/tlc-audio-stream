@@ -7,12 +7,15 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { AudioNotFoundException } from '@src/core/exception/audio-not-found.exception.js';
 import { MediaPlayerService } from '@src/core/service/media-player.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 import type { Request, Response } from 'express';
 
+// Only a signed-in user with a verified email (VER-05); the guards run before multer stores anything.
 @Controller('stream')
+@Authenticate({ verifiedEmail: true })
 export class MediaPlayerController {
   constructor(
     private readonly mediaPlayerService: MediaPlayerService,
