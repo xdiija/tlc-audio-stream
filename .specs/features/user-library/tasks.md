@@ -24,7 +24,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   Where: `parsePage`, `GET /tracks/:id`, `TrackNotFoundException`, `TrackRepository.findForOwner`; LIB-04 includes a 20-digit `page`.
 - [x] **S4** Download with the track's file name - LINK-04, LINK-05
   Where: `GET /tracks/:id/download-url`, `TrackEntity.downloadFileName()` with its unit test.
-- [ ] **S5** Delete a track - DEL-01, DEL-02, DEL-03, LINK-08
+- [x] **S5** Delete a track - DEL-01, DEL-02, DEL-03, LINK-08
   Where: `DELETE /tracks/:id`, `TrackRepository.deleteForOwner`, `TrackManagementService.deleteTrack`; DEL-02 with a disk whose `delete` throws.
 - [ ] **S6** An account deletion takes its tracks and files; an upload of a deleted account saves nothing - ACCDEL-01, ACCDEL-02, OWN-03
   Where: `UserRepository.delete` (transaction, `FOR UPDATE`, returns keys), `AccountService.deleteAccount`, `OwnerNotFoundException` from `TrackRepository.create` (P2003); OWN-03 as a unit test of the controller with the repository's FK error.

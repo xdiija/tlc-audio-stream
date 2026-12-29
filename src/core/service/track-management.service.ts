@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import { CoverEntity } from '@src/core/entity/cover.entity.js';
 import { TrackEntity } from '@src/core/entity/track.entity.js';
@@ -6,6 +6,7 @@ import { AudioDurationUnreadableException } from '@src/core/exception/audio-dura
 import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
+import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 
 /** The file a signed link serves (see `MediaLinkSigner`). */
 export type MediaFileKind = 'stream' | 'download' | 'cover';
@@ -25,9 +26,12 @@ export interface CreateTrackData {
 
 @Injectable()
 export class TrackManagementService {
+  private readonly logger = new Logger(TrackManagementService.name);
+
   constructor(
     private readonly trackRepository: TrackRepository,
     private readonly audioMetadataService: AudioMetadataService,
+    private readonly mediaStorageService: MediaStorageService,
   ) {}
 
   async createTrack(data: CreateTrackData): Promise<TrackEntity> {
@@ -90,5 +94,24 @@ export class TrackManagementService {
       throw new TrackNotFoundException();
     }
     return { key, track };
+  }
+
+  /**
+   * Deletes the owner's track, then its files. The database goes first, so the track is gone
+   * even when storage fails; files left behind are logged by key (DEL-01, DEL-02).
+   */
+  async deleteTrack(ownerId: string, id: string): Promise<void> {
+    const keys = await this.trackRepository.deleteForOwner(id, ownerId);
+    if (!keys) {
+      throw new TrackNotFoundException();
+    }
+    try {
+      await this.mediaStorageService.delete(keys);
+    } catch (error) {
+      this.logger.error(
+        `Could not delete the files of a deleted track: ${keys.join(', ')}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 }

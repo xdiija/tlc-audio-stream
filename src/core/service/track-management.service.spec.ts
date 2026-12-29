@@ -1,6 +1,7 @@
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import type { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import type { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
+import type { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 
 describe('TrackManagementService', () => {
   const trackRepository = { create: vi.fn() };
@@ -8,6 +9,7 @@ describe('TrackManagementService', () => {
   const service = new TrackManagementService(
     trackRepository as unknown as TrackRepository,
     audioMetadataService as unknown as AudioMetadataService,
+    { delete: vi.fn() } as unknown as MediaStorageService,
   );
   const data = {
     ownerId: '00000000-0000-4000-8000-000000000001',

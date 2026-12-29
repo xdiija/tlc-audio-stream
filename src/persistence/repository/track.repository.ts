@@ -111,6 +111,34 @@ export class TrackRepository {
     }
   }
 
+  /**
+   * Deletes the owner's track in one statement and returns its storage keys; `undefined` when
+   * there is no such track of that owner. Of two concurrent calls, exactly one gets the keys
+   * (DEL-03).
+   */
+  async deleteForOwner(
+    id: string,
+    ownerId: string,
+  ): Promise<string[] | undefined> {
+    try {
+      const deleted = await this.model.delete({
+        where: { id, userId: ownerId },
+        include: trackInclude,
+      });
+      return [deleted.Audio?.url, deleted.Cover?.url].filter(
+        (key): key is string => key !== undefined,
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        return undefined;
+      }
+      this.handleAndThrowError(error);
+    }
+  }
+
   /** Deletes every track. Audio and cover rows go with it (cascade). */
   async clear(): Promise<{ count: number }> {
     try {

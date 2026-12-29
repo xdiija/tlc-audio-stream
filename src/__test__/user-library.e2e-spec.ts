@@ -1,4 +1,4 @@
-import { HttpStatus, INestApplication } from '@nestjs/common';
+import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -12,6 +12,7 @@ import { TrackEntity } from '@src/core/entity/track.entity.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
+import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
@@ -63,6 +64,7 @@ describe('User library (e2e)', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     throttlerStorage.reset();
     await trackRepository.clear();
     await module.get(UserRepository).clear();
@@ -535,6 +537,28 @@ describe('User library (e2e)', () => {
       });
     });
 
+    it('LIB-06 answers DELETE /tracks/:id for another user’s track exactly as for a missing one, and keeps it', async () => {
+      const a = await signedInUser(app);
+      const b = await signedInUser(app);
+      const theirs = await savedTrack(b.user.id, 'Theirs');
+
+      const foreign = await a.api
+        .delete(`/tracks/${theirs.getId()}`)
+        .expect(HttpStatus.NOT_FOUND);
+      const missing = await a.api
+        .delete(`/tracks/${randomUUID()}`)
+        .expect(HttpStatus.NOT_FOUND);
+
+      expect(foreign.body).toEqual({
+        message: 'Track not found.',
+        error: 'Not Found',
+        statusCode: 404,
+      });
+      expect(missing.body).toEqual(foreign.body);
+      expect(await trackRepository.findById(theirs.getId())).toBeDefined();
+      expect(disk.keys()).toHaveLength(2);
+    });
+
     it.each(['', '/stream-url', '/download-url'])(
       'LIB-06 answers GET /tracks/:id%s for another user’s track exactly as for a missing one',
       async (suffix) => {
@@ -604,6 +628,107 @@ describe('User library (e2e)', () => {
         `filename*=UTF-8''${encodeURIComponent('AC_DC Ação - Back_ In Black.mp3')}`,
       );
       expect(Buffer.compare(response.body, SHORT_MP3_BYTES)).toBe(0);
+    });
+  });
+
+  describe('DELETE /tracks/:id', () => {
+    it('DEL-01 answers 204, and the track is no longer listed or found, its files gone from storage', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const kept = await savedTrack(a.user.id, 'Kept', { cover: false });
+      const keptKey = kept.getAudio().getUrl();
+
+      await a.api
+        .delete(`/tracks/${track.getId()}`)
+        .expect(HttpStatus.NO_CONTENT);
+
+      const listed = await a.api.get('/tracks').expect(HttpStatus.OK);
+      expect(listed.body.items.map((item: { id: string }) => item.id)).toEqual([
+        kept.getId(),
+      ]);
+      expect(listed.body.total).toBe(1);
+      await a.api.get(`/tracks/${track.getId()}`).expect(HttpStatus.NOT_FOUND);
+      expect(await trackRepository.findById(track.getId())).toBeUndefined();
+      expect(disk.keys()).toEqual([keptKey]);
+    });
+
+    it('DEL-02 still deletes the track and answers 204 when storage fails, logging the keys left behind', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const keys = [track.getAudio().getUrl(), track.getCover()!.getUrl()];
+      vi.spyOn(module.get(MediaStorageService), 'delete').mockRejectedValue(
+        new Error('minio down'),
+      );
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await a.api
+        .delete(`/tracks/${track.getId()}`)
+        .expect(HttpStatus.NO_CONTENT);
+
+      expect(await trackRepository.findById(track.getId())).toBeUndefined();
+      expect(logged).toHaveBeenCalledWith(
+        `Could not delete the files of a deleted track: ${keys.join(', ')}`,
+        expect.stringContaining('minio down'),
+      );
+    });
+
+    it('DEL-03 answers exactly one of two concurrent deletes of a track with 204 and the other with 404', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+
+      const responses = await Promise.all([
+        a.api.delete(`/tracks/${track.getId()}`),
+        a.api.delete(`/tracks/${track.getId()}`),
+      ]);
+
+      expect(
+        responses.map((response) => response.status).sort((x, y) => x - y),
+      ).toEqual([HttpStatus.NO_CONTENT, HttpStatus.NOT_FOUND]);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('LINK-08 answers 404 to unexpired stream, download and cover links of a deleted track', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+      const stream = await a.api
+        .get(`/tracks/${track.getId()}/stream-url`)
+        .expect(200);
+      const download = await a.api
+        .get(`/tracks/${track.getId()}/download-url`)
+        .expect(200);
+      const detail = await a.api.get(`/tracks/${track.getId()}`).expect(200);
+      const links = [stream.body.url, download.body.url, detail.body.cover.url];
+      for (const url of links) {
+        await follow(url).expect(HttpStatus.OK);
+      }
+
+      await a.api
+        .delete(`/tracks/${track.getId()}`)
+        .expect(HttpStatus.NO_CONTENT);
+
+      for (const url of links) {
+        const response = await request(app.getHttpServer())
+          .get(new URL(url).pathname)
+          .expect(HttpStatus.NOT_FOUND);
+        expect(response.headers['content-type']).toMatch(/^application\/json/);
+      }
+    });
+
+    it('LIB-07 answers DELETE /tracks/:id with 403 email_unverified to an unverified user and 401 without a token', async () => {
+      const route = `/tracks/${randomUUID()}`;
+      const { accessToken } = await signUp(app);
+
+      const unverified = await request(app.getHttpServer())
+        .delete(route)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(HttpStatus.FORBIDDEN);
+      await request(app.getHttpServer())
+        .delete(route)
+        .expect(HttpStatus.UNAUTHORIZED);
+
+      expect(unverified.body.errorCode).toBe('email_unverified');
     });
   });
 });

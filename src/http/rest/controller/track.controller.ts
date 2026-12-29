@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -164,6 +165,23 @@ export class TrackController {
         error instanceof AudioDurationUnreadableException
       ) {
         throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  /** Deletes one of the user's tracks and its files (DEL-01). */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteTrack(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    try {
+      await this.trackManagementService.deleteTrack(user.id, id);
+    } catch (error) {
+      if (error instanceof TrackNotFoundException) {
+        throw new NotFoundException(error.message);
       }
       throw error;
     }
