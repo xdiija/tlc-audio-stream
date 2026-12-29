@@ -11,6 +11,7 @@ import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { signedInAgent } from '@src/__test__/support/auth.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import fs from 'fs';
+import request from 'supertest';
 
 const SAMPLE_MP3 = './test/fixtures/sample.mp3';
 const SAMPLE_JPG = './test/fixtures/sample.jpg';
@@ -24,6 +25,17 @@ const INVALID_FILE_TYPE = {
   statusCode: 400,
 };
 const SAMPLE_MP3_BYTES = fs.statSync(SAMPLE_MP3).size; // 417010
+
+/** Collects a binary body into a Buffer (supertest only buffers text by default). */
+function binary(
+  res: request.Response,
+  done: (err: Error | null, body: Buffer) => void,
+) {
+  const stream = res as unknown as NodeJS.ReadableStream;
+  const chunks: Buffer[] = [];
+  stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+  stream.on('end', () => done(null, Buffer.concat(chunks)));
+}
 
 describe('TrackController (e2e)', () => {
   let module: TestingModule;
@@ -87,6 +99,27 @@ describe('TrackController (e2e)', () => {
   }
 
   describe('/tracks (POST)', () => {
+    it('TRK-13 stores the exact bytes uploaded, and the track’s stream link plays them back', async () => {
+      const sampleBytes = fs.readFileSync(SAMPLE_MP3);
+      const upload = await uploadSample().expect(HttpStatus.CREATED);
+      // Responses carry no storage key (user-library RESP-02): read it from the saved row.
+      const saved = await trackRepository.findById(upload.body.id);
+      const stored = await disk.get(saved!.getAudio().getUrl());
+      const storedBytes = Buffer.concat(await stored.body.toArray());
+      expect(Buffer.compare(storedBytes, sampleBytes)).toBe(0);
+
+      // GET /stream/:audioId is gone; the signed link replaces it (user-library LINK-09).
+      const link = await api
+        .get(`/tracks/${upload.body.id}/stream-url`)
+        .expect(HttpStatus.OK);
+      const response = await request(app.getHttpServer())
+        .get(new URL(link.body.url).pathname)
+        .buffer(true)
+        .parse(binary)
+        .expect(HttpStatus.OK);
+      expect(Buffer.compare(response.body, sampleBytes)).toBe(0);
+    });
+
     it('TRK-01 returns 201 with the track, its audio and its cover', async () => {
       const response = await uploadSample().expect(HttpStatus.CREATED);
 

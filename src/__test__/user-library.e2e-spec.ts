@@ -816,4 +816,85 @@ describe('User library (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
   });
+
+  describe('what is gone, what leaks, what is limited', () => {
+    it('LINK-09 answers GET /stream/:audioId with 404, for a verified user too', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine');
+
+      await a.api
+        .get(`/stream/${track.getAudio().getId()}`)
+        .expect(HttpStatus.NOT_FOUND);
+      await request(app.getHttpServer())
+        .get(`/stream/${track.getAudio().getId()}`)
+        .expect(HttpStatus.NOT_FOUND);
+    });
+
+    it('RESP-02 includes no storage key, MinIO endpoint, bucket or credential in any body or link', async () => {
+      const a = await signedInUser(app);
+      const uploaded = await upload(a.api).expect(HttpStatus.CREATED);
+      const saved = await trackRepository.findById(uploaded.body.id);
+      const keys = [saved!.getAudio().getUrl(), saved!.getCover()!.getUrl()];
+      const bodies = [
+        uploaded.text,
+        (await a.api.get('/tracks').expect(200)).text,
+        (await a.api.get(`/tracks/${uploaded.body.id}`).expect(200)).text,
+        (await a.api.get(`/tracks/${uploaded.body.id}/stream-url`).expect(200))
+          .text,
+        (
+          await a.api
+            .get(`/tracks/${uploaded.body.id}/download-url`)
+            .expect(200)
+        ).text,
+      ];
+      // Each link's token, decoded, must not carry them either.
+      const decodedTokens = bodies
+        .flatMap((body) => body.match(/\/media\/[\w-]+/g) ?? [])
+        .map((path) =>
+          Buffer.from(path.replace('/media/', ''), 'base64url').toString(),
+        );
+      const forbidden = [
+        ...keys,
+        'audio/',
+        'covers/',
+        ...[
+          'STORAGE_S3_ENDPOINT',
+          'STORAGE_S3_BUCKET',
+          'STORAGE_S3_ACCESS_KEY',
+          'STORAGE_S3_SECRET_KEY',
+        ]
+          .map((name) => process.env[name])
+          .filter((value): value is string => !!value),
+        ':9000',
+      ];
+
+      expect(decodedTokens.length).toBeGreaterThanOrEqual(5);
+      for (const text of [...bodies, ...decodedTokens]) {
+        for (const value of forbidden) {
+          expect(text).not.toContain(value);
+        }
+      }
+    });
+
+    it('LINK-10 counts signed-link requests in the 100 per minute per IP limit and answers the 101st with 429', async () => {
+      const a = await signedInUser(app);
+      const track = await savedTrack(a.user.id, 'Mine', { cover: false });
+      const { url } = (
+        await a.api.get(`/tracks/${track.getId()}/stream-url`).expect(200)
+      ).body;
+      const path = new URL(url).pathname;
+      throttlerStorage.reset();
+
+      for (let i = 0; i < 100; i++) {
+        await request(app.getHttpServer())
+          .get(path)
+          .set('Range', 'bytes=0-0')
+          .expect(HttpStatus.PARTIAL_CONTENT);
+      }
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Range', 'bytes=0-0')
+        .expect(HttpStatus.TOO_MANY_REQUESTS);
+    });
+  });
 });

@@ -14,13 +14,11 @@ import { IpThrottlerGuard } from './auth/ip-throttler.guard.js';
 import { JwtAuth } from './auth/jwt-auth.provider.js';
 import { throttlerOptions } from './auth/throttler.config.js';
 import { AccountService } from './core/service/account.service.js';
-import { MediaPlayerService } from './core/service/media-player.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
 import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MediaController } from './http/rest/controller/media.controller.js';
 import { MeController } from './http/rest/controller/me.controller.js';
-import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
 import { TrackController } from './http/rest/controller/track.controller.js';
 import { MediaLinkSigner } from './http/rest/media/media-link.signer.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
@@ -29,7 +27,6 @@ import { createMailOptions } from './mail/mail.config.js';
 import { PrismaEmailTokenStore } from './persistence/auth-store/prisma-email-token.store.js';
 import { PrismaResetCodeStore } from './persistence/auth-store/prisma-reset-code.store.js';
 import { PrismaRefreshTokenStore } from './persistence/auth-store/prisma-refresh-token.store.js';
-import { AudioRepository } from './persistence/repository/audio.repository.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
 import { UserRepository } from './persistence/repository/user.repository.js';
 import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
@@ -71,21 +68,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       redaction: { keys: OBSERVE_REDACTED_KEYS },
     }),
   ],
-  controllers: [
-    AuthController,
-    MeController,
-    TrackController,
-    MediaController,
-    MediaPlayerController,
-  ],
+  controllers: [AuthController, MeController, TrackController, MediaController],
   providers: [
     { provide: APP_GUARD, useClass: IpThrottlerGuard },
     PrismaService,
     MediaLinkSigner,
     MediaStorageService,
-    MediaPlayerService,
     TrackRepository,
-    AudioRepository,
     AudioMetadataService,
     TrackManagementService,
     UserRepository,
