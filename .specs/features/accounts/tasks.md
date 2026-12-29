@@ -10,7 +10,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
 
 ## Slices
 
-- [ ] **S1** Sign up and read `/me`; the global guard protects the track routes - AUTH-01, AUTH-06, AUTH-07, AUTH-13, AUTH-14, AUTH-16
+- [x] **S1** Sign up and read `/me`; the global guard protects the track routes - AUTH-01, AUTH-06, AUTH-07, AUTH-13, AUTH-14, AUTH-16
   Where:
   - Dependencies: `@nestjs/authentication@1.1.0`, `@nestjs/throttler@6.8.0` (installed now, wired in S8), `@nestjs/mail@1.0.1` (wired in S5).
   - Migration `accounts`: `User`, `RefreshToken`, `RevokedRefreshFamily`.

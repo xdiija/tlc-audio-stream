@@ -4,6 +4,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
+import { UserRepository } from '@src/persistence/repository/user.repository.js';
+import { signedInAgent } from '@src/__test__/support/auth.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import fs from 'fs';
 import request from 'supertest';
@@ -46,8 +48,16 @@ describe('MediaPlayerController (e2e)', () => {
     trackRepository = module.get(TrackRepository);
   });
 
+  // Every request is made by a signed-in user (AUTH-16).
+  let api: Awaited<ReturnType<typeof signedInAgent>>;
+
+  beforeEach(async () => {
+    api = await signedInAgent(app);
+  });
+
   afterEach(async () => {
     await trackRepository.clear();
+    await module.get(UserRepository).clear();
     disk.clear();
   });
 
@@ -72,7 +82,7 @@ describe('MediaPlayerController (e2e)', () => {
     it('PLAY-01 returns 200 with Content-Type audio/mpeg and the whole file', async () => {
       const track = await storedTrack();
 
-      const response = await request(app.getHttpServer())
+      const response = await api
         .get(`/stream/${track.getAudio().getId()}`)
         .buffer(true)
         .parse(binary)
@@ -85,7 +95,7 @@ describe('MediaPlayerController (e2e)', () => {
     it('PLAY-02 answers Range: bytes=0-99 with 206, Content-Range and exactly 100 bytes', async () => {
       const track = await storedTrack();
 
-      const response = await request(app.getHttpServer())
+      const response = await api
         .get(`/stream/${track.getAudio().getId()}`)
         .set('Range', 'bytes=0-99')
         .buffer(true)
@@ -102,7 +112,7 @@ describe('MediaPlayerController (e2e)', () => {
     });
 
     it('PLAY-03 returns 404 for a UUID that is not an audio', async () => {
-      await request(app.getHttpServer())
+      await api
         .get('/stream/45705b56-a47f-4869-b736-8f6626c940f8')
         .expect(HttpStatus.NOT_FOUND)
         .expect({
@@ -114,13 +124,11 @@ describe('MediaPlayerController (e2e)', () => {
     });
 
     it('PLAY-04 returns 400 when the audio id is not a UUID', async () => {
-      await request(app.getHttpServer())
-        .get('/stream/not-a-uuid')
-        .expect(HttpStatus.BAD_REQUEST);
+      await api.get('/stream/not-a-uuid').expect(HttpStatus.BAD_REQUEST);
     });
 
     it('TRK-13 streams back the exact bytes uploaded through POST /tracks', async () => {
-      const upload = await request(app.getHttpServer())
+      const upload = await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
@@ -132,7 +140,7 @@ describe('MediaPlayerController (e2e)', () => {
       const storedBytes = Buffer.concat(await stored.body.toArray());
       expect(Buffer.compare(storedBytes, sampleBytes)).toBe(0);
 
-      const response = await request(app.getHttpServer())
+      const response = await api
         .get(`/stream/${upload.body.audio.id}`)
         .buffer(true)
         .parse(binary)

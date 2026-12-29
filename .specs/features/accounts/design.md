@@ -89,7 +89,7 @@ The email check is a single regex, `^[^\s@]+@[^\s@]+\.[^\s@]+$`, plus the length
   - `signup({ email, password, name }): Promise<{ user, tokens }>`. Order: check the password (AUTH-03), then `createNew` (AUTH-02/04), then `findByEmail` (409 when found, AUTH-05), then hash, then `create`. A unique violation (P2002) from a race also becomes `EmailAlreadyRegisteredException`. Then `emailVerification.send(user)` runs. The handler's `send` starts `AccountMailer.sendVerification` without awaiting it and logs a failure with the user id, so neither signup nor resend waits on SMTP. Then `tokens.issue(id)`.
   - `login({ email, password }): Promise<TokenPair>`. Unknown email and wrong password both throw `InvalidCredentialsException` (AUTH-09). An email that fails `normalizeEmail`, or a non-string password, counts as an unknown email: no 400. `hasher.verify(password, user?.passwordHash)` always runs (with `undefined` when there is no user, and with `''` for a non-string password). After success, `needsRehash()` makes it update the hash.
   - `changePassword(userId, { currentPassword, newPassword }): Promise<TokenPair>`. Order: `checkPassword(newPassword)`, verify current (`WrongCurrentPasswordException`, PWD-09), hash, `updatePasswordHash`, `tokens.revokeAll(userId)`, then `tokens.issue(userId)`. The revoke comes before the issue so the new pair survives (PWD-08).
-  - `deleteAccount(userId, password): Promise<void>`. Verify (`WrongCurrentPasswordException`, ACC-02), `tokens.revokeAll(userId)`, `userRepository.delete(userId)`. The cascade removes refresh tokens and email tokens, and `JwtAuth.validate` then returns `null` (ACC-01).
+  - `deleteAccount(userId, password): Promise<void>`. Verify (`WrongCurrentPasswordException`, ACC-02), `tokens.revokeAll(userId)`, `userRepository.delete(userId)`, which deletes the user with its refresh tokens and email tokens in one transaction, and `JwtAuth.validate` then returns `null` (ACC-01).
   - `resendVerification(user): Promise<void>`. Throws `EmailAlreadyVerifiedException` when verified (VER-04), else calls `emailVerification.send`.
 - **Dependencies**: `UserRepository`, `PasswordHasher`, `TokenService`, `EmailVerificationService`
 - **Reuses**: the service pattern of `TrackManagementService`
@@ -213,15 +213,12 @@ model User {
   emailVerifiedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
-  refreshTokens   RefreshToken[]
-  emailTokens     EmailToken[]
 }
 
 model RefreshToken {
   id              String    @id                // SHA-256 of the token, from the package
   familyId        String
-  userId          String
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId          String                       // no foreign key: see below
   createdAt       DateTime
   expiresAt       DateTime
   familyExpiresAt DateTime
@@ -240,8 +237,7 @@ model RevokedRefreshFamily {
 model EmailToken {
   id          String   @id                     // SHA-256 of the token
   purpose     String                           // 'password-reset' | 'email-verification'
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String                           // no foreign key: see below
   email       String
   fingerprint String?
   createdAt   DateTime
@@ -264,6 +260,8 @@ model ResetCode {
 }
 ```
 
+The store tables carry `userId` with no foreign key to `User`: `authenticationStoreContract()` saves records for ids like `user-<uuid>` that are no users (found in S1, `@nestjs/authentication/dist/testing/index.js` `uid()`). `UserRepository.delete(id)` therefore deletes the user, its `RefreshToken` rows and its `EmailToken` rows in one transaction (ACC-01), instead of a cascade.
+
 `AuthUser` (what `validate()` returns and `@CurrentUser()` injects) is `{ id, email, name, emailVerified: boolean, createdAt }`. It has no hash, so the hash can never be handed to the controllers.
 
 ---
@@ -282,7 +280,7 @@ model ResetCode {
 | --- | --- |
 | N1 | Only `PasswordHasher` output is written to `User.passwordHash` (AUTH-07). Every route answers through `RestResponseInterceptor` with a DTO that has no hash field. `AuthUser` has no hash, so `@CurrentUser()` cannot leak it. No log line takes a request body. Observe `redaction.keys` masks `password`, `currentPassword`, `newPassword` and `passwordHash`, and its body capture stays off. SEC-01 scans every response body of the e2e suite for the password and `$scrypt$`. SEC-02 spies on `Logger` and `console` during the suite. |
 | N2 | Every `/me` route and `logout`/`resend` takes the user only from `@CurrentUser()`, which comes from the verified token's `sub`. No DTO has an id field (SEC-03). The e2e uses two users and checks that A's actions never change B. |
-| N3 | Refresh-token rotation and reuse detection are the package's (`markRefreshTokenUsed` is one conditional `updateMany`). `revokeAll` runs on change, reset and delete. The `User` cascade removes tokens. Email tokens are consumed by one atomic `delete`. Expiry is the package's check against the stored `expiresAt`. The store contract tests prove the atomic steps. |
+| N3 | Refresh-token rotation and reuse detection are the package's (`markRefreshTokenUsed` is one conditional `updateMany`). `revokeAll` runs on change, reset and delete. `UserRepository.delete` removes the user's tokens in the same transaction. Email tokens are consumed by one atomic `delete`. Expiry is the package's check against the stored `expiresAt`. The store contract tests prove the atomic steps. |
 | N4 | `@Authenticate({ verifiedEmail: true })` on `TrackController` and `MediaPlayerController`. `JwtAuth.validate` reads `emailVerified` from the database on each request. Guards run before multer, so nothing is stored (VER-05). |
 
 ---

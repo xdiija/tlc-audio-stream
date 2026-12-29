@@ -1,15 +1,24 @@
 import { Module } from '@nestjs/common';
+import { AuthenticationModule } from '@nestjs/authentication';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { StorageModule } from '@nestjs/storage';
+import { createAuthenticationOptions } from './auth/auth.config.js';
+import { AuthStorageRegistrar } from './auth/auth-storage.registrar.js';
+import { JwtAuth } from './auth/jwt-auth.provider.js';
+import { AccountService } from './core/service/account.service.js';
 import { MediaPlayerService } from './core/service/media-player.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
 import { OBSERVE_SERVICE_ID } from './observe.config.js';
+import { AuthController } from './http/rest/controller/auth.controller.js';
+import { MeController } from './http/rest/controller/me.controller.js';
 import { MediaPlayerController } from './http/rest/controller/media-player.controller.js';
 import { TrackController } from './http/rest/controller/track.controller.js';
 import { PrismaService } from './persistence/prisma/prisma.service.js';
+import { PrismaRefreshTokenStore } from './persistence/auth-store/prisma-refresh-token.store.js';
 import { AudioRepository } from './persistence/repository/audio.repository.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
+import { UserRepository } from './persistence/repository/user.repository.js';
 import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from './persistence/storage/media-storage.service.js';
 import { createStorageOptions } from './persistence/storage/storage.config.js';
@@ -19,6 +28,12 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // Sign-in by email and password: hashing, JWT and refresh tokens. Its global guard makes every
+    // route require a signed-in user unless it is marked `@Public()`. See src/auth.
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: createAuthenticationOptions,
+    }),
     // Audio files and covers live in MinIO (S3-compatible), see persistence/storage.
     StorageModule.forRootAsync({
       inject: [ConfigService],
@@ -33,7 +48,12 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: OBSERVE_SERVICE_ID,
     }),
   ],
-  controllers: [TrackController, MediaPlayerController],
+  controllers: [
+    AuthController,
+    MeController,
+    TrackController,
+    MediaPlayerController,
+  ],
   providers: [
     PrismaService,
     MediaStorageService,
@@ -42,6 +62,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AudioRepository,
     AudioMetadataService,
     TrackManagementService,
+    UserRepository,
+    PrismaRefreshTokenStore,
+    AuthStorageRegistrar,
+    JwtAuth,
+    AccountService,
   ],
 })
 export class AppModule {}

@@ -4,9 +4,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '@src/app.module.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
+import { UserRepository } from '@src/persistence/repository/user.repository.js';
+import { signedInAgent } from '@src/__test__/support/auth.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import fs from 'fs';
-import request from 'supertest';
 
 const SAMPLE_MP3 = './test/fixtures/sample.mp3';
 const SAMPLE_JPG = './test/fixtures/sample.jpg';
@@ -44,15 +45,20 @@ describe('TrackController (e2e)', () => {
     prismaService = module.get(PrismaService);
   });
 
-  beforeEach(() => {
+  // Every request is made by a signed-in user (AUTH-16).
+  let api: Awaited<ReturnType<typeof signedInAgent>>;
+
+  beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2023-01-01'));
+    api = await signedInAgent(app);
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     await trackRepository.clear();
+    await module.get(UserRepository).clear();
     disk.clear();
   });
 
@@ -61,7 +67,7 @@ describe('TrackController (e2e)', () => {
   });
 
   function uploadSample() {
-    return request(app.getHttpServer())
+    return api
       .post('/tracks')
       .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
       .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
@@ -134,7 +140,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-03 creates the track with cover: null when no cover is sent', async () => {
-      const response = await request(app.getHttpServer())
+      const response = await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .field('title', 'Silence')
@@ -149,7 +155,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-05 rejects a request without audio with 400 and deletes the cover', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
         .field('title', 'Silence')
@@ -166,7 +172,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-07 rejects text declared as audio/mpeg with 400 and stores nothing', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', NOT_AUDIO, { contentType: 'audio/mpeg' })
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
@@ -180,7 +186,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-07 rejects a JPEG sent as audio/mpeg in the audio field with 400 and stores nothing', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_JPG, {
           filename: 'song.mp3',
@@ -196,7 +202,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-08 rejects an MP3 sent as the cover with 400 and deletes both files', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', SAMPLE_MP3, {
@@ -213,7 +219,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-08 rejects text sent as the cover with 400 and deletes both files', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', NOT_AUDIO, {
@@ -237,7 +243,7 @@ describe('TrackController (e2e)', () => {
     ])(
       'TRK-06 rejects an upload %s with 400 and deletes the files',
       async (_name, fields: { title?: string; artist?: string }) => {
-        const req = request(app.getHttpServer())
+        const req = api
           .post('/tracks')
           .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
           .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' });
@@ -256,7 +262,7 @@ describe('TrackController (e2e)', () => {
     );
 
     it('TRK-16 rejects a title sent twice with 400 and deletes the files', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
@@ -276,7 +282,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-16 rejects an artist longer than 200 characters with 400 and deletes the files', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .field('title', 'Silence')
@@ -300,7 +306,7 @@ describe('TrackController (e2e)', () => {
         Buffer.alloc(MAX_AUDIO_BYTES + 1 - mp3.length),
       ]);
 
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
         .attach('audio', oversized, {
@@ -322,7 +328,7 @@ describe('TrackController (e2e)', () => {
         Buffer.alloc(MAX_AUDIO_BYTES - mp3.length),
       ]);
 
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', atLimit, {
           filename: 'big.mp3',
@@ -340,7 +346,7 @@ describe('TrackController (e2e)', () => {
         Buffer.alloc(MAX_COVER_BYTES + 1 - jpg.length),
       ]);
 
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', oversized, {
@@ -362,7 +368,7 @@ describe('TrackController (e2e)', () => {
         Buffer.alloc(MAX_COVER_BYTES - jpg.length),
       ]);
 
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', atLimit, {
@@ -375,7 +381,7 @@ describe('TrackController (e2e)', () => {
     });
 
     it('TRK-11 rejects an MP3 whose duration cannot be read with 400 and deletes the files', async () => {
-      await request(app.getHttpServer())
+      await api
         .post('/tracks')
         .attach('audio', NO_DURATION, { contentType: 'audio/mpeg' })
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
@@ -413,7 +419,7 @@ describe('TrackController (e2e)', () => {
     ])(
       'TRK-05 rejects %s without audio with 400',
       async (_name, contentType, payload) => {
-        await request(app.getHttpServer())
+        await api
           .post('/tracks')
           .set('Content-Type', contentType)
           .send(payload)

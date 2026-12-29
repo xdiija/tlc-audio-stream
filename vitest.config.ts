@@ -7,6 +7,12 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
+    // Tests never read a developer's .env for these.
+    env: {
+      JWT_SECRET: 'test-secret-that-is-at-least-32-bytes-long',
+      FRONTEND_URL: 'http://localhost:5173',
+      AUTH_PASSWORD_LOG_N: '10',
+    },
     include: ['**/*.spec.ts'],
   },
 });

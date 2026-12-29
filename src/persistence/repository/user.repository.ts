@@ -1,0 +1,57 @@
+import { Injectable } from '@nestjs/common';
+import type { User } from '@prisma/client';
+import { type AuthUser, UserEntity } from '@src/core/entity/user.entity.js';
+import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
+
+@Injectable()
+export class UserRepository {
+  private readonly model: PrismaService['user'];
+
+  constructor(prismaService: PrismaService) {
+    this.model = prismaService.user;
+  }
+
+  async create(user: UserEntity): Promise<UserEntity> {
+    await this.model.create({
+      data: {
+        id: user.getId(),
+        email: user.getEmail(),
+        name: user.getName(),
+        passwordHash: user.getPasswordHash(),
+        emailVerifiedAt: user.getEmailVerifiedAt(),
+        createdAt: user.getCreatedAt(),
+        updatedAt: user.getUpdatedAt(),
+      },
+    });
+    return user;
+  }
+
+  /** The signed-in user for a token's `sub`, or `null` when the account is gone. */
+  async findById(id: string): Promise<AuthUser | null> {
+    const row = await this.model.findUnique({ where: { id } });
+    return row ? this.mapToEntity(row).serialize() : null;
+  }
+
+  /** `email` must already be normalized (`UserEntity.normalizeEmail`). */
+  async findByEmail(email: string): Promise<UserEntity | null> {
+    const row = await this.model.findUnique({ where: { email } });
+    return row ? this.mapToEntity(row) : null;
+  }
+
+  /** Deletes every user. Their refresh tokens go with them (cascade). */
+  async clear(): Promise<{ count: number }> {
+    return this.model.deleteMany();
+  }
+
+  private mapToEntity(row: User): UserEntity {
+    return UserEntity.createFrom({
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      passwordHash: row.passwordHash,
+      emailVerifiedAt: row.emailVerifiedAt,
+      createdAt: new Date(row.createdAt),
+      updatedAt: new Date(row.updatedAt),
+    });
+  }
+}
