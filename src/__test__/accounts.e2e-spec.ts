@@ -442,11 +442,12 @@ describe('Accounts (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
 
-    it('VER-05 answers GET /stream of an unverified user with 403 email_unverified', async () => {
+    // Listening goes through a signed link from stream-url since user-library (LINK-09).
+    it('VER-05 answers GET /tracks/:id/stream-url of an unverified user with 403 email_unverified', async () => {
       const { accessToken } = await signUp(app);
 
       const response = await request(app.getHttpServer())
-        .get('/stream/45705b56-a47f-4869-b736-8f6626c940f8')
+        .get('/tracks/45705b56-a47f-4869-b736-8f6626c940f8/stream-url')
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(HttpStatus.FORBIDDEN);
 
@@ -977,9 +978,10 @@ describe('Accounts (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
 
-    it('AUTH-16 answers GET /stream/:audioId without a token with 401', async () => {
+    // The listening route since user-library (LINK-09).
+    it('AUTH-16 answers GET /tracks/:id/stream-url without a token with 401', async () => {
       await request(app.getHttpServer())
-        .get('/stream/45705b56-a47f-4869-b736-8f6626c940f8')
+        .get('/tracks/45705b56-a47f-4869-b736-8f6626c940f8/stream-url')
         .expect(HttpStatus.UNAUTHORIZED);
     });
 

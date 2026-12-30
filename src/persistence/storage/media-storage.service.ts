@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import type { Readable } from 'stream';
 import { MEDIA_DISK } from './storage.config.js';
 
-/** Access to the files (audio and covers) kept in MinIO. */
+/** Access to the audio files kept in MinIO. */
 @Injectable()
 export class MediaStorageService {
   constructor(
@@ -26,17 +26,23 @@ export class MediaStorageService {
 
   /**
    * Streams a file as the HTTP response. A `Range` request gets 206 Partial Content (what
-   * lets an <audio> element seek); a missing file is a 404.
+   * lets an <audio> element seek); a missing file is a 404. `inline` by default; a download
+   * passes `attachment` and its file name.
    */
   async stream(
     key: string,
     req: Request,
     res: Response,
+    {
+      disposition = 'inline',
+      filename,
+    }: { disposition?: 'inline' | 'attachment'; filename?: string } = {},
   ): Promise<StreamableFile | undefined> {
     return serveFile(this.mediaDisk, key, {
       req,
       res,
-      disposition: 'inline',
+      disposition,
+      ...(filename !== undefined && { filename }),
     });
   }
 }

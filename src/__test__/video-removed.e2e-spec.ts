@@ -41,13 +41,13 @@ describe('Video domain removed (e2e)', () => {
       .expect(HttpStatus.NOT_FOUND);
   });
 
-  it('MIG-02 has the Track, Audio and Cover tables and none of the video tables', async () => {
+  it('MIG-02 has the Track and Audio tables and none of the video tables, nor Cover (remove-covers NOCOV-03)', async () => {
     const tables = await prismaService.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_name <> '_prisma_migrations'`;
     const names = tables.map((t) => t.table_name);
 
-    expect(names).toEqual(expect.arrayContaining(['Track', 'Audio', 'Cover']));
+    expect(names).toEqual(expect.arrayContaining(['Track', 'Audio']));
     for (const gone of [
       'Content',
       'Movie',
@@ -55,6 +55,7 @@ describe('Video domain removed (e2e)', () => {
       'episode',
       'Video',
       'Thumbnail',
+      'Cover',
     ]) {
       expect(names).not.toContain(gone);
     }

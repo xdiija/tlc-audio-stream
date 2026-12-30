@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   EmailVerificationService,
   PasswordHasher,
@@ -13,6 +13,7 @@ import { InvalidAccountException } from '@src/core/exception/invalid-account.exc
 import { InvalidCredentialsException } from '@src/core/exception/invalid-credentials.exception.js';
 import { WrongCurrentPasswordException } from '@src/core/exception/wrong-current-password.exception.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
+import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 
 export type LoginInput = { email?: unknown; password?: unknown };
 
@@ -24,11 +25,14 @@ export type SignupInput = {
 
 @Injectable()
 export class AccountService {
+  private readonly logger = new Logger(AccountService.name);
+
   constructor(
     private readonly userRepository: UserRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly tokenService: TokenService,
     private readonly emailVerificationService: EmailVerificationService,
+    private readonly mediaStorageService: MediaStorageService,
   ) {}
 
   /**
@@ -126,7 +130,17 @@ export class AccountService {
   async deleteAccount(user: AuthUser, password: unknown): Promise<void> {
     await this.checkCurrentPassword(user, password);
     await this.tokenService.revokeAll(user.id);
-    await this.userRepository.delete(user.id);
+    const keys = await this.userRepository.delete(user.id);
+    // The account and its tracks are gone already; files storage could not remove are logged
+    // by key, and the deletion still succeeds (ACCDEL-01, ACCDEL-02).
+    try {
+      await this.mediaStorageService.delete(keys);
+    } catch (error) {
+      this.logger.error(
+        `Could not delete the files of a deleted account: ${keys.join(', ')}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 
   /** Throws `WrongCurrentPasswordException` unless `password` is the account's. */

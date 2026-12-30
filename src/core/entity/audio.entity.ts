@@ -14,7 +14,6 @@ export interface AudioEntityProps extends BaseEntityProps {
 
 export class AudioEntity extends BaseEntity {
   static readonly MAX_AUDIO_BYTES = 50 * 1024 * 1024;
-  static readonly MAX_COVER_BYTES = 10 * 1024 * 1024;
 
   private url: AudioEntityProps['url'];
   private sizeInKb: AudioEntityProps['sizeInKb'];

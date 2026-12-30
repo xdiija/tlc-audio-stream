@@ -1,6 +1,6 @@
 # fakeSpotify
 
-API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título, artista e capa opcional, e ouve com suporte a seek (`Range` / `206 Partial Content`).
+API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título e artista, lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar e baixar usam links assinados de 1 hora, que funcionam direto num `<audio src>` ou `<a href>`.
 
 Stack: NestJS 12 (ESM), Prisma sobre PostgreSQL, MinIO (S3) via `@nestjs/storage`, `@nestjs/authentication` (senha com scrypt, JWT e refresh tokens), `@nestjs/mail` (SMTP), `@nestjs/throttler`, `music-metadata` para ler a duração do áudio e Vitest nos testes.
 
@@ -13,7 +13,7 @@ docker compose up -d        # Postgres, MinIO, o bucket privado e o Mailpit
 yarn prisma migrate deploy  # aplica as migrations
 ```
 
-Troque o `JWT_SECRET` do `.env` pela saída de `openssl rand -base64 32` (pelo menos 32 bytes; com menos, a app não sobe).
+Troque o `JWT_SECRET` e o `MEDIA_LINK_SECRET` do `.env` pela saída de `openssl rand -base64 32` (cada um com pelo menos 32 caracteres; com menos, a app não sobe). `API_URL` é o endereço da API visto pelo navegador: os links assinados apontam para ele. Trocar o `MEDIA_LINK_SECRET` invalida todos os links já emitidos.
 
 Em desenvolvimento, todo e-mail que a app envia cai no Mailpit: caixa de entrada em http://localhost:8025. Em produção, aponte `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM` para um servidor real (TLS obrigatório fora do localhost).
 
@@ -31,7 +31,7 @@ yarn start:prod   # produção (depois de yarn build)
 
 ## API
 
-Toda rota exige `Authorization: Bearer <accessToken>`, exceto as de cadastro, login, refresh, verificação de e-mail e recuperação de senha. Sem token válido, a resposta é `401`.
+Toda rota exige `Authorization: Bearer <accessToken>`, exceto as de cadastro, login, refresh, verificação de e-mail, recuperação de senha e os links assinados (`GET /media/<token>`). Sem token válido, a resposta é `401`.
 
 ### Contas
 
@@ -48,37 +48,31 @@ Toda rota exige `Authorization: Bearer <accessToken>`, exceto as de cadastro, lo
 | `POST /auth/password/reset` | `token` (do link), `password` | `204`; desloga todos os aparelhos |
 | `POST /auth/password/reset-code` | `email`, `code`, `password` | `204`; só funciona no cliente que pediu o reset (cookie `__Host-password_reset_tx`) |
 | `PUT /me/password` | `currentPassword`, `newPassword` | `200` com um par novo; desloga os outros aparelhos. `403` se a senha atual estiver errada |
-| `DELETE /me` | `password` | `204`; apaga a conta. `403` se a senha estiver errada |
+| `DELETE /me` | `password` | `204`; apaga a conta, as faixas dela e os arquivos no storage. `403` se a senha estiver errada |
 
 - O access token dura 15 minutos e continua valendo até expirar, mesmo depois de um logout ou troca de senha. O refresh token dura 30 dias, contando a rotação.
 - Os links dos e-mails apontam para o front (`FRONTEND_URL/verify-email?token=` e `FRONTEND_URL/reset-password?token=`), que deve fazer o POST com o token.
-- Limites: 100 requisições por minuto por IP, e 5 a cada 15 minutos por e-mail (ou usuário) e IP em login, esqueci a senha, reset por código e reenvio da verificação. Acima disso, `429`.
+- Limites: 100 requisições por minuto por IP (os links assinados contam), e 5 a cada 15 minutos por e-mail (ou usuário) e IP em login, esqueci a senha, reset por código e reenvio da verificação. Acima disso, `429`.
 
 ```bash
 curl -X POST http://localhost:3000/auth/signup -H 'Content-Type: application/json' \
      -d '{"email":"ana@example.com","password":"uma senha longa","name":"Ana"}'
 ```
 
-### `POST /tracks`
+### Faixas
 
-Exige um usuário com o e-mail verificado (senão `403` `email_unverified`). Envia uma faixa (multipart):
+Toda rota `/tracks` exige um usuário com o e-mail verificado (senão `403` `email_unverified`) e só enxerga as faixas dele. Uma faixa de outra pessoa responde como uma que não existe: `404` `"Track not found."`. Um id que não é UUID responde `400`.
 
-| Campo | Obrigatório | Regra |
-| --- | --- | --- |
-| `audio` | sim | MP3, verificado pelos bytes; até 50 MB |
-| `cover` | não | JPEG, verificado pelos bytes; até 10 MB |
-| `title` | sim | texto não vazio, até 200 caracteres |
-| `artist` | sim | texto não vazio, até 200 caracteres |
+| Rota | Resposta |
+| --- | --- |
+| `POST /tracks` (multipart, abaixo) | `201` com a faixa |
+| `GET /tracks?page=1&limit=20` | `200` `{ items, page, limit, total }`: as faixas do usuário, mais novas primeiro. `page` ≥ 1, `limit` de 1 a 100 (padrão 1 e 20); fora disso, `400`. Página além do fim vem com `items: []` |
+| `GET /tracks/:id` | `200` com a faixa |
+| `GET /tracks/:id/stream-url` | `200` `{ url, expiresAt }`: link para tocar, válido por 1 hora |
+| `GET /tracks/:id/download-url` | `200` `{ url, expiresAt }`: link para baixar, válido por 1 hora |
+| `DELETE /tracks/:id` | `204`; apaga a faixa e os arquivos dela |
 
-```bash
-curl -H "Authorization: Bearer $ACCESS_TOKEN" \
-     -F "audio=@musica.mp3;type=audio/mpeg" \
-     -F "cover=@capa.jpg;type=image/jpeg" \
-     -F "title=Minha música" -F "artist=Alguém" \
-     http://localhost:3000/tracks
-```
-
-Resposta `201`:
+Uma faixa, em todas as rotas:
 
 ```json
 {
@@ -86,31 +80,48 @@ Resposta `201`:
   "title": "Minha música",
   "artist": "Alguém",
   "duration": 26,
-  "audio": { "id": "…", "url": "audio/<uuid>.mp3", "sizeInKb": 408 },
-  "cover": { "id": "…", "url": "covers/<uuid>.jpg" },
+  "audio": { "id": "…", "sizeInKb": 408 },
   "createdAt": "…",
   "updatedAt": "…"
 }
 ```
 
 - `duration` é lida do próprio MP3, em segundos inteiros.
-- `cover` vem `null` quando nenhuma capa é enviada.
-- `url` é a chave do arquivo no bucket, não uma URL pública.
+- Nenhuma resposta traz a chave do arquivo no bucket nem o endereço do MinIO.
+
+#### Envio (`POST /tracks`)
+
+| Campo | Obrigatório | Regra |
+| --- | --- | --- |
+| `audio` | sim | MP3, verificado pelos bytes; até 50 MB |
+| `title` | sim | texto não vazio, até 200 caracteres |
+| `artist` | sim | texto não vazio, até 200 caracteres |
+
+As faixas não têm capa: um arquivo enviado num campo `cover` (de um cliente antigo) é ignorado e não chega ao storage.
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" \
+     -F "audio=@musica.mp3;type=audio/mpeg" \
+     -F "title=Minha música" -F "artist=Alguém" \
+     http://localhost:3000/tracks
+```
 
 Erros:
 
-- `400` para: áudio ausente, arquivo que não é MP3 (ou capa que não é JPEG), título ou artista inválido, MP3 sem duração legível.
+- `400` para: áudio ausente, arquivo que não é MP3 (`"Invalid file type. Only audio/mpeg is supported."`), título ou artista inválido, MP3 sem duração legível.
 - `413` para arquivo acima do limite.
 
 Em qualquer rejeição, os arquivos já enviados são apagados do storage.
 
-### `GET /stream/:audioId`
+#### Links assinados (`GET /media/<token>`)
 
-Transmite o MP3 pelo `audio.id` da resposta acima (não pelo `id` da faixa). Exige um usuário com o e-mail verificado.
+Os links de `stream-url` e `download-url` não pedem token: quem tem o link acessa o arquivo até ele vencer, como num link pré-assinado do S3.
 
-- Responde `200` com `Content-Type: audio/mpeg`, ou `206` quando o pedido traz `Range`.
-- Exige o header `Authorization`, que um `<audio src>` no navegador não envia: o player web depende da próxima feature (link de stream assinado).
-- Responde `404` para um id que não existe e `400` para um id que não é UUID.
+- Tocar: `200` com `Content-Type: audio/mpeg` e `Content-Disposition: inline`, ou `206` quando o pedido traz `Range` (o que permite o seek no `<audio>`).
+- Baixar: `200` como anexo chamado `Artista - Título.mp3`. Os caracteres `/ \ : * ? " < > |` e os de controle viram `_`; acentos ficam.
+- Link vencido ou adulterado, e também um link de capa emitido antes da remoção das capas: `403` `"Invalid or expired link."`. Link de uma faixa já apagada (ou de uma conta apagada): `404`.
+
+Se o MinIO falhar ao apagar os arquivos de uma faixa ou de uma conta, a faixa ou a conta sai do banco mesmo assim, e as chaves dos arquivos que ficaram vão para o log, para limpeza manual.
 
 ## Testes
 
@@ -128,8 +139,8 @@ yarn lint
 
 ## Estrutura
 
-- `src/core/`: entidades (`User`, `Track`, `Audio`, `Cover`), casos de uso e exceções de domínio.
-- `src/http/rest/`: controllers, DTOs de resposta, filtros e regras de upload.
+- `src/core/`: entidades (`User`, `Track`, `Audio`), casos de uso e exceções de domínio.
+- `src/http/rest/`: controllers, DTOs de resposta, filtros, regras de upload e os links assinados (`media/`).
 - `src/auth/`: integração com o `@nestjs/authentication` e os limites de tentativas.
 - `src/mail/`: os e-mails da conta (em português) e a configuração do SMTP.
 - `src/persistence/`: Prisma, repositórios, stores de autenticação e storage (MinIO).

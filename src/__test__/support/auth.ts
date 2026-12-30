@@ -32,9 +32,18 @@ export async function signUp(
  * verified, as the track routes require (VER-05).
  */
 export async function signedInAgent(app: INestApplication) {
-  const { user, accessToken } = await signUp(app);
+  return (await signedInUser(app)).api;
+}
+
+/** `signedInAgent`, with the user it signs in as. */
+export async function signedInUser(
+  app: INestApplication,
+  fields: Partial<{ email: string; password: string; name: string }> = {},
+) {
+  const { user, accessToken } = await signUp(app, fields);
   await app.get(UserRepository).markVerified(user.id, user.email);
-  return request
+  const api = request
     .agent(app.getHttpServer())
     .set('Authorization', `Bearer ${accessToken}`);
+  return { api, user, accessToken };
 }

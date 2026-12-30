@@ -5,19 +5,20 @@ import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
 import { randomUUID } from 'crypto';
 
 export const AUDIO_CONTENT_TYPE = 'audio/mpeg';
-export const COVER_CONTENT_TYPE = 'image/jpeg';
-
 export const INVALID_FILE_TYPE_MESSAGE =
-  'Invalid file type. Only audio/mpeg and image/jpeg are supported.';
+  'Invalid file type. Only audio/mpeg is supported.';
 
-/** The multipart fields of a track upload. */
+/**
+ * The multipart fields of a track upload. `cover` is still accepted so an older client's
+ * upload goes through, but its file is skipped by `fileFilter` and never stored (NOCOV-02).
+ */
 export const TRACK_UPLOAD_FIELDS = [
   { name: 'audio', maxCount: 1 },
   { name: 'cover', maxCount: 1 },
 ];
 
 /**
- * The storage's built-in detection recognizes JPEG by its bytes but not MP3. An MP3 starts
+ * The storage's built-in detection does not recognize MP3. An MP3 starts
  * either with an ID3 tag or with an MPEG audio frame header: 11 sync bits set, a version that
  * is not the reserved `01`, and the layer bits `01` (Layer III).
  */
@@ -42,11 +43,12 @@ export const audioUploadOptions: MulterModuleOptions = {
   storage: uploadToDisk({
     disk: MEDIA_DISK,
     // Checked against the file's bytes (not the client's claim) before anything is stored.
-    contentTypes: [AUDIO_CONTENT_TYPE, COVER_CONTENT_TYPE],
+    contentTypes: [AUDIO_CONTENT_TYPE],
     detectContentType: detectMp3,
-    key: (file) =>
-      `${file.fieldname === 'audio' ? 'audio' : 'covers'}/${randomUUID()}${file.extension}`,
+    key: (file) => `audio/${randomUUID()}${file.extension}`,
   }),
-  // One limit for every file: the audio's. The cover's smaller limit is checked in the handler.
+  // Only the audio reaches the storage: a cover file is skipped before any byte is stored.
+  fileFilter: (_req, file, callback) =>
+    callback(null, file.fieldname === 'audio'),
   limits: { fileSize: AudioEntity.MAX_AUDIO_BYTES },
 };
