@@ -12,7 +12,7 @@ services:
     volumes:
       - .data:/var/lib/postgresql/data
 
-  # MinIO: S3-compatible object storage for audio files and covers.
+  # MinIO: S3-compatible object storage for audio files.
   # The root user/password are the same credentials the app signs requests with (.env).
   minio:
     image: minio/minio:latest # same release, cached locally; Docker Hub no longer serves MinIO images

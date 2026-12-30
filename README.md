@@ -1,6 +1,6 @@
 # fakeSpotify
 
-API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título, artista e capa opcional, lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar, baixar e mostrar a capa usam links assinados de 1 hora, que funcionam direto num `<audio src>`, `<a href>` ou `<img src>`.
+API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título e artista, lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar e baixar usam links assinados de 1 hora, que funcionam direto num `<audio src>` ou `<a href>`.
 
 Stack: NestJS 12 (ESM), Prisma sobre PostgreSQL, MinIO (S3) via `@nestjs/storage`, `@nestjs/authentication` (senha com scrypt, JWT e refresh tokens), `@nestjs/mail` (SMTP), `@nestjs/throttler`, `music-metadata` para ler a duração do áudio e Vitest nos testes.
 
@@ -81,14 +81,12 @@ Uma faixa, em todas as rotas:
   "artist": "Alguém",
   "duration": 26,
   "audio": { "id": "…", "sizeInKb": 408 },
-  "cover": { "id": "…", "url": "http://localhost:3000/media/<token>" },
   "createdAt": "…",
   "updatedAt": "…"
 }
 ```
 
 - `duration` é lida do próprio MP3, em segundos inteiros.
-- `cover` vem `null` quando nenhuma capa foi enviada; `cover.url` é um link assinado de 1 hora, pronto para um `<img src>`.
 - Nenhuma resposta traz a chave do arquivo no bucket nem o endereço do MinIO.
 
 #### Envio (`POST /tracks`)
@@ -96,33 +94,32 @@ Uma faixa, em todas as rotas:
 | Campo | Obrigatório | Regra |
 | --- | --- | --- |
 | `audio` | sim | MP3, verificado pelos bytes; até 50 MB |
-| `cover` | não | JPEG, verificado pelos bytes; até 10 MB |
 | `title` | sim | texto não vazio, até 200 caracteres |
 | `artist` | sim | texto não vazio, até 200 caracteres |
+
+As faixas não têm capa: um arquivo enviado num campo `cover` (de um cliente antigo) é ignorado e não chega ao storage.
 
 ```bash
 curl -H "Authorization: Bearer $ACCESS_TOKEN" \
      -F "audio=@musica.mp3;type=audio/mpeg" \
-     -F "cover=@capa.jpg;type=image/jpeg" \
      -F "title=Minha música" -F "artist=Alguém" \
      http://localhost:3000/tracks
 ```
 
 Erros:
 
-- `400` para: áudio ausente, arquivo que não é MP3 (ou capa que não é JPEG), título ou artista inválido, MP3 sem duração legível.
+- `400` para: áudio ausente, arquivo que não é MP3 (`"Invalid file type. Only audio/mpeg is supported."`), título ou artista inválido, MP3 sem duração legível.
 - `413` para arquivo acima do limite.
 
 Em qualquer rejeição, os arquivos já enviados são apagados do storage.
 
 #### Links assinados (`GET /media/<token>`)
 
-Os links de `stream-url`, `download-url` e `cover.url` não pedem token: quem tem o link acessa o arquivo até ele vencer, como num link pré-assinado do S3.
+Os links de `stream-url` e `download-url` não pedem token: quem tem o link acessa o arquivo até ele vencer, como num link pré-assinado do S3.
 
 - Tocar: `200` com `Content-Type: audio/mpeg` e `Content-Disposition: inline`, ou `206` quando o pedido traz `Range` (o que permite o seek no `<audio>`).
 - Baixar: `200` como anexo chamado `Artista - Título.mp3`. Os caracteres `/ \ : * ? " < > |` e os de controle viram `_`; acentos ficam.
-- Capa: `200` com `Content-Type: image/jpeg`, inline.
-- Link vencido ou adulterado: `403` `"Invalid or expired link."`. Link de uma faixa já apagada (ou de uma conta apagada): `404`.
+- Link vencido ou adulterado, e também um link de capa emitido antes da remoção das capas: `403` `"Invalid or expired link."`. Link de uma faixa já apagada (ou de uma conta apagada): `404`.
 
 Se o MinIO falhar ao apagar os arquivos de uma faixa ou de uma conta, a faixa ou a conta sai do banco mesmo assim, e as chaves dos arquivos que ficaram vão para o log, para limpeza manual.
 
@@ -142,7 +139,7 @@ yarn lint
 
 ## Estrutura
 
-- `src/core/`: entidades (`User`, `Track`, `Audio`, `Cover`), casos de uso e exceções de domínio.
+- `src/core/`: entidades (`User`, `Track`, `Audio`), casos de uso e exceções de domínio.
 - `src/http/rest/`: controllers, DTOs de resposta, filtros, regras de upload e os links assinados (`media/`).
 - `src/auth/`: integração com o `@nestjs/authentication` e os limites de tentativas.
 - `src/mail/`: os e-mails da conta (em português) e a configuração do SMTP.
