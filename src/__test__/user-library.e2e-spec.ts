@@ -9,9 +9,9 @@ import {
   TEST_PASSWORD,
 } from '@src/__test__/support/auth.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
+import { Prisma } from '@prisma/client';
 import { AppModule } from '@src/app.module.js';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
-import { CoverEntity } from '@src/core/entity/cover.entity.js';
 import { TrackEntity } from '@src/core/entity/track.entity.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
@@ -19,15 +19,13 @@ import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
-import { randomUUID } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
 
 const SHORT_MP3 = './test/fixtures/short.mp3';
-const SAMPLE_JPG = './test/fixtures/sample.jpg';
 const SHORT_MP3_BYTES = fs.readFileSync(SHORT_MP3);
-const SAMPLE_JPG_BYTES = fs.readFileSync(SAMPLE_JPG);
 const HOUR = 60 * 60 * 1000;
 const MIGRATIONS = path.join(import.meta.dirname, '../../database/migrations');
 /** A signed link as `MediaLinkSigner` builds it under the tests' `API_URL`. */
@@ -87,7 +85,6 @@ describe('User library (e2e)', () => {
     let req = api
       .post('/tracks')
       .attach('audio', SHORT_MP3, { contentType: 'audio/mpeg' })
-      .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
       .field('title', 'Silence')
       .field('artist', 'Nobody');
     for (const [name, value] of Object.entries(fields)) {
@@ -100,19 +97,12 @@ describe('User library (e2e)', () => {
   async function savedTrack(
     ownerId: string,
     title: string,
-    { cover = true, artist = 'Nobody' } = {},
+    { artist = 'Nobody' } = {},
   ): Promise<TrackEntity> {
     const audioKey = `audio/${randomUUID()}.mp3`;
     await disk.put(audioKey, fs.readFileSync(SHORT_MP3), {
       contentType: 'audio/mpeg',
     });
-    let coverKey: string | undefined;
-    if (cover) {
-      coverKey = `covers/${randomUUID()}.jpg`;
-      await disk.put(coverKey, fs.readFileSync(SAMPLE_JPG), {
-        contentType: 'image/jpeg',
-      });
-    }
     const track = TrackEntity.createNew({
       ownerId,
       title,
@@ -122,7 +112,6 @@ describe('User library (e2e)', () => {
         sizeInKb: 17,
         duration: 1,
       }),
-      cover: coverKey ? CoverEntity.createNew({ url: coverKey }) : undefined,
     });
     return trackRepository.create(track);
   }
@@ -162,7 +151,10 @@ describe('User library (e2e)', () => {
         .readdirSync(MIGRATIONS)
         .filter((name) => /^\d/.test(name))
         .sort();
-      const before = folders.filter((name) => !name.endsWith('_user_library'));
+      const before = folders.slice(
+        0,
+        folders.findIndex((name) => name.endsWith('_user_library')),
+      );
       const statements = (folder: string) =>
         fs
           .readFileSync(path.join(MIGRATIONS, folder, 'migration.sql'), 'utf8')
@@ -205,6 +197,87 @@ describe('User library (e2e)', () => {
         );
 
         expect(counts).toEqual({ tracks: 0n, audios: 0n, covers: 0n });
+      } finally {
+        await prisma.$executeRawUnsafe(
+          `DROP SCHEMA IF EXISTS "${schema}" CASCADE`,
+        );
+      }
+    });
+
+    it('NOCOV-03 the drop_covers migration drops the Cover table and keeps every track and audio row unchanged', async () => {
+      const schema = `nocov03_${randomUUID().replace(/-/g, '')}`;
+      const folders = fs
+        .readdirSync(MIGRATIONS)
+        .filter((name) => /^\d/.test(name))
+        .sort();
+      const dropIndex = folders.findIndex((name) =>
+        name.endsWith('_drop_covers'),
+      );
+      const statements = (folder: string) =>
+        fs
+          .readFileSync(path.join(MIGRATIONS, folder, 'migration.sql'), 'utf8')
+          .split(/;\s*\n/)
+          .map((sql) => sql.trim())
+          .filter((sql) => sql.replace(/--.*$/gm, '').trim() !== '');
+      const userId = randomUUID();
+      const trackId = randomUUID();
+      const audioId = randomUUID();
+      const rowsOf = async (tx: Prisma.TransactionClient) => ({
+        tracks: await tx.$queryRawUnsafe(
+          `SELECT id, title, artist, "userId", "createdAt", "updatedAt" FROM "Track" ORDER BY id`,
+        ),
+        audios: await tx.$queryRawUnsafe(
+          `SELECT id, url, "sizeInKb", duration, "trackId", "createdAt", "updatedAt" FROM "Audio" ORDER BY id`,
+        ),
+      });
+      try {
+        const result = await prisma.$transaction(
+          async (tx) => {
+            await tx.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+            await tx.$executeRawUnsafe(`SET LOCAL search_path TO "${schema}"`);
+            for (const folder of folders.slice(0, dropIndex)) {
+              for (const sql of statements(folder)) {
+                await tx.$executeRawUnsafe(sql);
+              }
+            }
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "User" (id, email, name, "passwordHash") VALUES ('${userId}', 'old@example.com', 'Old', 'x')`,
+            );
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "Track" (id, title, artist, "userId") VALUES ('${trackId}', 'Old', 'Nobody', '${userId}')`,
+            );
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "Audio" (id, url, "sizeInKb", duration, "trackId") VALUES ('${audioId}', 'audio/old.mp3', 17, 26, '${trackId}')`,
+            );
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "Cover" (id, url, "trackId") VALUES ('${randomUUID()}', 'covers/old.jpg', '${trackId}')`,
+            );
+            const before = await rowsOf(tx);
+            for (const sql of statements(folders[dropIndex])) {
+              await tx.$executeRawUnsafe(sql);
+            }
+            const after = await rowsOf(tx);
+            const [{ cover }] = await tx.$queryRawUnsafe<
+              { cover: string | null }[]
+            >(`SELECT to_regclass('"${schema}"."Cover"')::text AS cover`);
+            return { before, after, cover };
+          },
+          { timeout: 30_000 },
+        );
+
+        expect(result.after).toEqual(result.before);
+        expect(result.after.tracks).toEqual([
+          expect.objectContaining({ id: trackId, title: 'Old', userId }),
+        ]);
+        expect(result.after.audios).toEqual([
+          expect.objectContaining({
+            id: audioId,
+            url: 'audio/old.mp3',
+            sizeInKb: 17,
+            duration: 26,
+          }),
+        ]);
+        expect(result.cover).toBeNull();
       } finally {
         await prisma.$executeRawUnsafe(
           `DROP SCHEMA IF EXISTS "${schema}" CASCADE`,
@@ -256,7 +329,7 @@ describe('User library (e2e)', () => {
     it('LIB-02 uses page 1 and limit 20 when none is sent', async () => {
       const a = await signedInUser(app);
       for (let i = 0; i < 21; i++) {
-        await savedTrack(a.user.id, `Track ${i}`, { cover: false });
+        await savedTrack(a.user.id, `Track ${i}`);
       }
 
       const response = await a.api.get('/tracks').expect(HttpStatus.OK);
@@ -267,39 +340,26 @@ describe('User library (e2e)', () => {
       expect(response.body.items).toHaveLength(20);
     });
 
-    it('RESP-01 answers each listed track as { id, title, artist, duration, audio: { id, sizeInKb }, cover: { id, url } | null, createdAt, updatedAt }', async () => {
+    it('RESP-01 NOCOV-01 answers each listed track as { id, title, artist, duration, audio: { id, sizeInKb }, createdAt, updatedAt }, with no cover', async () => {
       const a = await signedInUser(app);
-      const withCover = await savedTrack(a.user.id, 'With cover');
-      const withoutCover = await savedTrack(a.user.id, 'Without cover', {
-        cover: false,
-      });
+      const track = await savedTrack(a.user.id, 'Mine');
 
       const response = await a.api.get('/tracks').expect(HttpStatus.OK);
 
-      const byId = Object.fromEntries(
-        response.body.items.map((item: { id: string }) => [item.id, item]),
-      );
-      expect(byId[withCover.getId()]).toEqual({
-        id: withCover.getId(),
-        title: 'With cover',
-        artist: 'Nobody',
-        duration: 1,
-        audio: { id: withCover.getAudio().getId(), sizeInKb: 17 },
-        cover: {
-          id: withCover.getCover()!.getId(),
-          url: expect.stringMatching(MEDIA_LINK),
+      expect(response.body.items).toEqual([
+        {
+          id: track.getId(),
+          title: 'Mine',
+          artist: 'Nobody',
+          duration: 1,
+          audio: { id: track.getAudio().getId(), sizeInKb: 17 },
+          createdAt: track.getCreatedAt().toISOString(),
+          updatedAt: track.getUpdatedAt().toISOString(),
         },
-        createdAt: withCover.getCreatedAt().toISOString(),
-        updatedAt: withCover.getUpdatedAt().toISOString(),
-      });
-      expect(byId[withoutCover.getId()].cover).toBeNull();
-      expect(byId[withoutCover.getId()].audio).toEqual({
-        id: withoutCover.getAudio().getId(),
-        sizeInKb: 17,
-      });
+      ]);
     });
 
-    it('RESP-01 answers the upload in the same shape, with a signed cover link', async () => {
+    it('RESP-01 NOCOV-01 answers the upload in the same shape, with no cover', async () => {
       const a = await signedInUser(app);
 
       const response = await upload(a.api).expect(HttpStatus.CREATED);
@@ -310,10 +370,6 @@ describe('User library (e2e)', () => {
         artist: 'Nobody',
         duration: 1,
         audio: { id: expect.any(String), sizeInKb: 17 },
-        cover: {
-          id: expect.any(String),
-          url: expect.stringMatching(MEDIA_LINK),
-        },
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -380,18 +436,30 @@ describe('User library (e2e)', () => {
       ).toBe(0);
     });
 
-    it('LINK-06 shows the cover inline from the listed cover.url with no Authorization header', async () => {
+    it('NOCOV-05 answers 403 "Invalid or expired link." to an unexpired, validly signed cover link, and sends no file', async () => {
       const a = await signedInUser(app);
-      await savedTrack(a.user.id, 'Mine');
-      const listed = await a.api.get('/tracks').expect(HttpStatus.OK);
+      const track = await savedTrack(a.user.id, 'Mine');
+      // A cover link as MediaLinkSigner built it before remove-covers: kind 'c'.
+      const payload = Buffer.from(
+        JSON.stringify({ t: track.getId(), k: 'c', e: Date.now() + HOUR }),
+      ).toString('base64url');
+      const signature = createHmac(
+        'sha256',
+        'test-media-link-secret-at-least-32-characters',
+      )
+        .update(payload)
+        .digest('base64url');
 
-      const response = await follow(listed.body.items[0].cover.url).expect(
-        HttpStatus.OK,
-      );
+      const response = await request(app.getHttpServer())
+        .get(`/media/${payload}.${signature}`)
+        .expect(HttpStatus.FORBIDDEN);
 
-      expect(response.headers['content-type']).toBe('image/jpeg');
-      expect(response.headers['content-disposition']).toMatch(/^inline/);
-      expect(Buffer.compare(response.body, SAMPLE_JPG_BYTES)).toBe(0);
+      expect(response.body).toEqual({
+        message: 'Invalid or expired link.',
+        error: 'Forbidden',
+        statusCode: 403,
+      });
+      expect(response.headers['content-type']).toMatch(/^application\/json/);
     });
 
     it('LINK-07 answers 403 "Invalid or expired link." more than 1 hour after the link was issued', async () => {
@@ -438,7 +506,7 @@ describe('User library (e2e)', () => {
         `/media/${payload}.${lastChanged}`,
         `/media/${payload}.${signature.slice(0, 10)}*${signature.slice(10)}`,
         splice({ t: other.getId() }),
-        splice({ k: 'c' }),
+        splice({ k: 'd' }),
         splice({ e: claims.e + HOUR }),
       ]) {
         const response = await request(app.getHttpServer())
@@ -465,7 +533,7 @@ describe('User library (e2e)', () => {
       ['limit=2.5', 'limit must be an integer from 1 to 100.'],
     ])('LIB-03 answers 400 to %s', async (query, message) => {
       const a = await signedInUser(app);
-      await savedTrack(a.user.id, 'Mine', { cover: false });
+      await savedTrack(a.user.id, 'Mine');
 
       const response = await a.api
         .get(`/tracks?${query}`)
@@ -477,8 +545,8 @@ describe('User library (e2e)', () => {
 
     it('LIB-03 accepts limit=1 and limit=100, the bounds', async () => {
       const a = await signedInUser(app);
-      await savedTrack(a.user.id, 'One', { cover: false });
-      await savedTrack(a.user.id, 'Two', { cover: false });
+      await savedTrack(a.user.id, 'One');
+      await savedTrack(a.user.id, 'Two');
 
       const one = await a.api.get('/tracks?limit=1').expect(HttpStatus.OK);
       const hundred = await a.api
@@ -493,7 +561,7 @@ describe('User library (e2e)', () => {
     it('LIB-04 answers a page past the end with no items and the total', async () => {
       const a = await signedInUser(app);
       for (let i = 0; i < 3; i++) {
-        await savedTrack(a.user.id, `Track ${i}`, { cover: false });
+        await savedTrack(a.user.id, `Track ${i}`);
       }
 
       const second = await a.api
@@ -509,7 +577,7 @@ describe('User library (e2e)', () => {
 
     it('LIB-04 answers a 20-digit page with no items and the total, not an error', async () => {
       const a = await signedInUser(app);
-      await savedTrack(a.user.id, 'Mine', { cover: false });
+      await savedTrack(a.user.id, 'Mine');
 
       const response = await a.api
         .get('/tracks?page=12345678901234567890&limit=20')
@@ -519,7 +587,7 @@ describe('User library (e2e)', () => {
       expect(response.body.total).toBe(1);
     });
 
-    it('LIB-05 answers GET /tracks/:id with the user’s track', async () => {
+    it('LIB-05 NOCOV-01 answers GET /tracks/:id with the user’s track, with no cover', async () => {
       const a = await signedInUser(app);
       const track = await savedTrack(a.user.id, 'Mine');
 
@@ -533,10 +601,6 @@ describe('User library (e2e)', () => {
         artist: 'Nobody',
         duration: 1,
         audio: { id: track.getAudio().getId(), sizeInKb: 17 },
-        cover: {
-          id: track.getCover()!.getId(),
-          url: expect.stringMatching(MEDIA_LINK),
-        },
         createdAt: track.getCreatedAt().toISOString(),
         updatedAt: track.getUpdatedAt().toISOString(),
       });
@@ -561,7 +625,7 @@ describe('User library (e2e)', () => {
       });
       expect(missing.body).toEqual(foreign.body);
       expect(await trackRepository.findById(theirs.getId())).toBeDefined();
-      expect(disk.keys()).toHaveLength(2);
+      expect(disk.keys()).toEqual([theirs.getAudio().getUrl()]);
     });
 
     it.each(['', '/stream-url', '/download-url'])(
@@ -640,7 +704,7 @@ describe('User library (e2e)', () => {
     it('DEL-01 answers 204, and the track is no longer listed or found, its files gone from storage', async () => {
       const a = await signedInUser(app);
       const track = await savedTrack(a.user.id, 'Mine');
-      const kept = await savedTrack(a.user.id, 'Kept', { cover: false });
+      const kept = await savedTrack(a.user.id, 'Kept');
       const keptKey = kept.getAudio().getUrl();
 
       await a.api
@@ -660,7 +724,7 @@ describe('User library (e2e)', () => {
     it('DEL-02 still deletes the track and answers 204 when storage fails, logging the keys left behind', async () => {
       const a = await signedInUser(app);
       const track = await savedTrack(a.user.id, 'Mine');
-      const keys = [track.getAudio().getUrl(), track.getCover()!.getUrl()];
+      const keys = [track.getAudio().getUrl()];
       vi.spyOn(module.get(MediaStorageService), 'delete').mockRejectedValue(
         new Error('minio down'),
       );
@@ -694,7 +758,7 @@ describe('User library (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
 
-    it('LINK-08 answers 404 to unexpired stream, download and cover links of a deleted track', async () => {
+    it('LINK-08 answers 404 to unexpired stream and download links of a deleted track', async () => {
       const a = await signedInUser(app);
       const track = await savedTrack(a.user.id, 'Mine');
       const stream = await a.api
@@ -703,8 +767,7 @@ describe('User library (e2e)', () => {
       const download = await a.api
         .get(`/tracks/${track.getId()}/download-url`)
         .expect(200);
-      const detail = await a.api.get(`/tracks/${track.getId()}`).expect(200);
-      const links = [stream.body.url, download.body.url, detail.body.cover.url];
+      const links = [stream.body.url, download.body.url];
       for (const url of links) {
         await follow(url).expect(HttpStatus.OK);
       }
@@ -742,13 +805,13 @@ describe('User library (e2e)', () => {
       const a = await signedInUser(app);
       const b = await signedInUser(app);
       const first = await savedTrack(a.user.id, 'First');
-      await savedTrack(a.user.id, 'Second', { cover: false });
+      await savedTrack(a.user.id, 'Second');
       const theirs = await savedTrack(b.user.id, 'Theirs');
       const links = [
         (await a.api.get(`/tracks/${first.getId()}/stream-url`).expect(200))
           .body.url,
-        (await a.api.get(`/tracks/${first.getId()}`).expect(200)).body.cover
-          .url,
+        (await a.api.get(`/tracks/${first.getId()}/download-url`).expect(200))
+          .body.url,
       ];
 
       await a.api
@@ -760,9 +823,7 @@ describe('User library (e2e)', () => {
         0,
       );
       expect(await prisma.audio.count()).toBe(1);
-      expect(disk.keys().sort()).toEqual(
-        [theirs.getAudio().getUrl(), theirs.getCover()!.getUrl()].sort(),
-      );
+      expect(disk.keys()).toEqual([theirs.getAudio().getUrl()]);
       for (const url of links) {
         await request(app.getHttpServer())
           .get(new URL(url).pathname)
@@ -773,7 +834,7 @@ describe('User library (e2e)', () => {
     it('ACCDEL-02 still deletes the account and its tracks, answers 204 and logs the keys when storage fails', async () => {
       const a = await signedInUser(app);
       const track = await savedTrack(a.user.id, 'Mine');
-      const keys = [track.getAudio().getUrl(), track.getCover()!.getUrl()];
+      const keys = [track.getAudio().getUrl()];
       vi.spyOn(module.get(MediaStorageService), 'delete').mockRejectedValue(
         new Error('minio down'),
       );
@@ -834,7 +895,7 @@ describe('User library (e2e)', () => {
       const a = await signedInUser(app);
       const uploaded = await upload(a.api).expect(HttpStatus.CREATED);
       const saved = await trackRepository.findById(uploaded.body.id);
-      const keys = [saved!.getAudio().getUrl(), saved!.getCover()!.getUrl()];
+      const keys = [saved!.getAudio().getUrl()];
       const bodies = [
         uploaded.text,
         (await a.api.get('/tracks').expect(200)).text,
@@ -868,7 +929,8 @@ describe('User library (e2e)', () => {
         ':9000',
       ];
 
-      expect(decodedTokens.length).toBeGreaterThanOrEqual(5);
+      // The stream and download links: no body carries a cover link any more (NOCOV-01).
+      expect(decodedTokens.length).toBe(2);
       for (const text of [...bodies, ...decodedTokens]) {
         for (const value of forbidden) {
           expect(text).not.toContain(value);
@@ -878,7 +940,7 @@ describe('User library (e2e)', () => {
 
     it('LINK-10 counts signed-link requests in the 100 per minute per IP limit and answers the 101st with 429', async () => {
       const a = await signedInUser(app);
-      const track = await savedTrack(a.user.id, 'Mine', { cover: false });
+      const track = await savedTrack(a.user.id, 'Mine');
       const { url } = (
         await a.api.get(`/tracks/${track.getId()}/stream-url`).expect(200)
       ).body;

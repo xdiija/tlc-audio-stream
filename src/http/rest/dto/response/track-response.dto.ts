@@ -2,7 +2,6 @@ import { Expose, Type } from 'class-transformer';
 import {
   IsDate,
   IsInt,
-  IsOptional,
   IsString,
   IsUUID,
   ValidateNested,
@@ -17,17 +16,6 @@ export class AudioResponseDto {
   @IsInt()
   @Expose()
   sizeInKb: number;
-}
-
-export class CoverResponseDto {
-  @IsUUID(4)
-  @Expose()
-  id: string;
-
-  /** A signed link to the cover, valid for 1 hour (RESP-01). */
-  @IsString()
-  @Expose()
-  url: string;
 }
 
 export class TrackResponseDto {
@@ -52,12 +40,6 @@ export class TrackResponseDto {
   @Type(() => AudioResponseDto)
   @Expose()
   audio: AudioResponseDto;
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CoverResponseDto)
-  @Expose()
-  cover: CoverResponseDto | null;
 
   @IsDate()
   @Expose()

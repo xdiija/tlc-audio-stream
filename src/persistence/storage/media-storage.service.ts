@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import type { Readable } from 'stream';
 import { MEDIA_DISK } from './storage.config.js';
 
-/** Access to the files (audio and covers) kept in MinIO. */
+/** Access to the audio files kept in MinIO. */
 @Injectable()
 export class MediaStorageService {
   constructor(

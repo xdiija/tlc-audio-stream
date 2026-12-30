@@ -47,10 +47,13 @@ describe('MediaLinkSigner', () => {
   });
 
   it('LINK-07 accepts a link up to its last millisecond and refuses it 1 ms later', () => {
-    const token = tokenOf(signer.sign(TRACK_ID, 'cover').url);
+    const token = tokenOf(signer.sign(TRACK_ID, 'download').url);
 
     vi.setSystemTime(START + 60 * 60 * 1000);
-    expect(signer.verify(token)).toEqual({ trackId: TRACK_ID, kind: 'cover' });
+    expect(signer.verify(token)).toEqual({
+      trackId: TRACK_ID,
+      kind: 'download',
+    });
     vi.setSystemTime(START + 60 * 60 * 1000 + 1);
     expect(signer.verify(token)).toBeNull();
   });
@@ -128,6 +131,20 @@ describe('MediaLinkSigner', () => {
     expect(signer.verify(forge({ t: TRACK_ID, k: 's', e: expires }))).toEqual({
       trackId: TRACK_ID,
       kind: 'stream',
+    });
+  });
+
+  it('NOCOV-05 refuses a validly signed, unexpired cover link (kind c), and still accepts s and d', () => {
+    const claims = { t: TRACK_ID, e: START + 60 * 60 * 1000 };
+
+    expect(signer.verify(forge({ ...claims, k: 'c' }))).toBeNull();
+    expect(signer.verify(forge({ ...claims, k: 's' }))).toEqual({
+      trackId: TRACK_ID,
+      kind: 'stream',
+    });
+    expect(signer.verify(forge({ ...claims, k: 'd' }))).toEqual({
+      trackId: TRACK_ID,
+      kind: 'download',
     });
   });
 });

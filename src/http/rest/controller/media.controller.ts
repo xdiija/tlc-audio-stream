@@ -40,17 +40,14 @@ export class MediaController {
     }
     let media: Awaited<ReturnType<TrackManagementService['resolveMedia']>>;
     try {
-      media = await this.trackManagementService.resolveMedia(
-        claims.trackId,
-        claims.kind,
-      );
+      media = await this.trackManagementService.resolveMedia(claims.trackId);
     } catch (error) {
       if (error instanceof TrackNotFoundException) {
         throw new NotFoundException(error.message);
       }
       throw error;
     }
-    // A download is an attachment named after the track (LINK-04); the others play or show inline.
+    // A download is an attachment named after the track (LINK-04); a stream plays inline.
     return this.mediaStorageService.stream(
       media.key,
       req,

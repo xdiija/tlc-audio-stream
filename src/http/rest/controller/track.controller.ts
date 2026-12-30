@@ -10,7 +10,6 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
-  PayloadTooLargeException,
   Post,
   UnauthorizedException,
   Query,
@@ -21,7 +20,6 @@ import {
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
-import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import type { TrackEntity } from '@src/core/entity/track.entity.js';
 import type { AuthUser } from '@src/core/entity/user.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
@@ -40,7 +38,6 @@ import { RestResponseInterceptor } from '@src/http/rest/interceptor/rest-respons
 import {
   AUDIO_CONTENT_TYPE,
   audioUploadOptions,
-  COVER_CONTENT_TYPE,
   INVALID_FILE_TYPE_MESSAGE,
   TRACK_UPLOAD_FIELDS,
 } from '@src/http/rest/upload/audio-upload.options.js';
@@ -123,11 +120,10 @@ export class TrackController {
     @Body() body: { title?: unknown; artist?: unknown },
     // Undefined when the request is not multipart: that is a request without audio.
     @UploadedFiles()
-    files: { audio?: StoredUpload[]; cover?: StoredUpload[] } = {},
+    files: { audio?: StoredUpload[] } = {},
   ): Promise<TrackResponseDto> {
     const audioFile = files.audio?.[0];
-    const coverFile = files.cover?.[0];
-    const storedKeys = [audioFile?.key, coverFile?.key].filter(
+    const storedKeys = [audioFile?.key].filter(
       (key): key is string => key !== undefined,
     );
 
@@ -135,16 +131,9 @@ export class TrackController {
       if (!audioFile) {
         throw new BadRequestException('The audio file is required.');
       }
-      // The upload only checked each file is one of the allowed types; make sure each
-      // field got the right one (e.g. not a JPEG sent as the audio).
-      if (
-        audioFile.contentType !== AUDIO_CONTENT_TYPE ||
-        (coverFile && coverFile.contentType !== COVER_CONTENT_TYPE)
-      ) {
+      // The upload accepts MP3 bytes only; checked again here, on the stored file.
+      if (audioFile.contentType !== AUDIO_CONTENT_TYPE) {
         throw new BadRequestException(INVALID_FILE_TYPE_MESSAGE);
-      }
-      if (coverFile && coverFile.size > AudioEntity.MAX_COVER_BYTES) {
-        throw new PayloadTooLargeException('Cover too large');
       }
 
       const track = await this.trackManagementService.createTrack({
@@ -155,7 +144,6 @@ export class TrackController {
         // Object keys in the MinIO bucket, not file-system paths.
         audioKey: audioFile.key,
         audioBytes: audioFile.size,
-        coverKey: coverFile?.key,
       });
       return this.toTrackResponse(track);
     } catch (error) {
@@ -205,22 +193,15 @@ export class TrackController {
     }
   }
 
-  /** A track as every route answers it: no storage key, a signed cover link (RESP-01). */
+  /** A track as every route answers it: no storage key (RESP-02), no cover (NOCOV-01). */
   private toTrackResponse(track: TrackEntity): TrackResponseDto {
     const audio = track.getAudio();
-    const cover = track.getCover();
     return {
       id: track.getId(),
       title: track.getTitle(),
       artist: track.getArtist(),
       duration: audio.getDuration(),
       audio: { id: audio.getId(), sizeInKb: audio.getSizeInKb() },
-      cover: cover
-        ? {
-            id: cover.getId(),
-            url: this.mediaLinkSigner.sign(track.getId(), 'cover').url,
-          }
-        : null,
       createdAt: track.getCreatedAt(),
       updatedAt: track.getUpdatedAt(),
     };

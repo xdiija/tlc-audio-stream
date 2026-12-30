@@ -18,9 +18,10 @@ const SAMPLE_JPG = './test/fixtures/sample.jpg';
 const NOT_AUDIO = './test/fixtures/not-audio.mp3';
 const NO_DURATION = './test/fixtures/no-duration.mp3';
 const MAX_AUDIO_BYTES = 52_428_800;
+/** The cover limit before remove-covers: a cover past it is now ignored like any other. */
 const MAX_COVER_BYTES = 10_485_760;
 const INVALID_FILE_TYPE = {
-  message: 'Invalid file type. Only audio/mpeg and image/jpeg are supported.',
+  message: 'Invalid file type. Only audio/mpeg is supported.',
   error: 'Bad Request',
   statusCode: 400,
 };
@@ -93,7 +94,6 @@ describe('TrackController (e2e)', () => {
     return api
       .post('/tracks')
       .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
-      .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
       .field('title', 'Silence')
       .field('artist', 'Nobody');
   }
@@ -120,7 +120,7 @@ describe('TrackController (e2e)', () => {
       expect(Buffer.compare(response.body, sampleBytes)).toBe(0);
     });
 
-    it('TRK-01 returns 201 with the track, its audio and its cover', async () => {
+    it('TRK-01 returns 201 with the track and its audio, and no cover (NOCOV-01)', async () => {
       const response = await uploadSample().expect(HttpStatus.CREATED);
 
       expect(response.body).toEqual({
@@ -128,16 +128,10 @@ describe('TrackController (e2e)', () => {
         title: 'Silence',
         artist: 'Nobody',
         duration: 26,
-        // No storage key: the cover is a signed link (user-library RESP-01).
+        // No storage key (user-library RESP-02) and no cover (remove-covers NOCOV-01).
         audio: {
           id: expect.stringMatching(/^[0-9a-f-]{36}$/),
           sizeInKb: Math.ceil(SAMPLE_MP3_BYTES / 1024),
-        },
-        cover: {
-          id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-          url: expect.stringMatching(
-            /^http:\/\/api\.test\/media\/[\w-]+\.[\w-]{43}$/,
-          ),
         },
         createdAt: expect.stringMatching(/^2023-01-01T/),
         updatedAt: expect.stringMatching(/^2023-01-01T/),
@@ -147,22 +141,17 @@ describe('TrackController (e2e)', () => {
       expect(saved?.getTitle()).toBe('Silence');
       expect(saved?.getArtist()).toBe('Nobody');
       expect(saved?.getAudio().getId()).toBe(response.body.audio.id);
-      expect(saved?.getCover()?.getId()).toBe(response.body.cover.id);
     });
 
-    it('TRK-02 stores the audio under audio/<uuid>.mp3 and the cover under covers/<uuid>.jpg', async () => {
+    it('TRK-02 stores the audio under audio/<uuid>.mp3', async () => {
       const response = await uploadSample().expect(HttpStatus.CREATED);
       // The keys are read from the saved row: responses carry none (user-library RESP-02).
       const saved = await trackRepository.findById(response.body.id);
       const audioKey = saved?.getAudio().getUrl();
-      const coverKey = saved?.getCover()?.getUrl();
 
       expect(audioKey).toMatch(/^audio\/[0-9a-f-]{36}\.mp3$/);
-      expect(coverKey).toMatch(/^covers\/[0-9a-f-]{36}\.jpg$/);
-      expect(disk.keys()).toEqual(expect.arrayContaining([audioKey, coverKey]));
-      expect(disk.keys()).toHaveLength(2);
+      expect(disk.keys()).toEqual([audioKey]);
       expect(saved?.getAudio().getId()).toBe(response.body.audio.id);
-      expect(saved?.getCover()?.getId()).toBe(response.body.cover.id);
     });
 
     it('TRK-04 saves and returns the duration read from the MP3, rounded to whole seconds', async () => {
@@ -182,22 +171,22 @@ describe('TrackController (e2e)', () => {
       expect(saved?.getAudio().getSizeInKb()).toBe(408);
     });
 
-    it('TRK-03 creates the track with cover: null when no cover is sent', async () => {
+    it('NOCOV-02 saves the track with the audio only when a JPEG cover is sent, and stores no cover', async () => {
       const response = await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+        .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
         .field('title', 'Silence')
         .field('artist', 'Nobody')
         .expect(HttpStatus.CREATED);
 
-      expect(response.body.cover).toBeNull();
+      expect(response.body).not.toHaveProperty('cover');
       const saved = await trackRepository.findById(response.body.id);
       expect(saved?.getAudio().getUrl()).toMatch(/^audio\/.+\.mp3$/);
-      expect(saved?.getCover()).toBeUndefined();
       expect(disk.keys()).toEqual([saved?.getAudio().getUrl()]);
     });
 
-    it('TRK-05 rejects a request without audio with 400 and deletes the cover', async () => {
+    it('TRK-05 rejects a request without audio with 400 and stores nothing, even with a cover sent', async () => {
       await api
         .post('/tracks')
         .attach('cover', SAMPLE_JPG, { contentType: 'image/jpeg' })
@@ -214,7 +203,7 @@ describe('TrackController (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
 
-    it('TRK-07 rejects text declared as audio/mpeg with 400 and stores nothing', async () => {
+    it('TRK-07 NOCOV-04 rejects text declared as audio/mpeg with 400 "Only audio/mpeg is supported." and stores nothing', async () => {
       await api
         .post('/tracks')
         .attach('audio', NOT_AUDIO, { contentType: 'audio/mpeg' })
@@ -228,7 +217,7 @@ describe('TrackController (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
 
-    it('TRK-07 rejects a JPEG sent as audio/mpeg in the audio field with 400 and stores nothing', async () => {
+    it('TRK-07 NOCOV-04 rejects a JPEG in the audio field with 400 "Only audio/mpeg is supported." and stores nothing', async () => {
       await api
         .post('/tracks')
         .attach('audio', SAMPLE_JPG, {
@@ -244,39 +233,29 @@ describe('TrackController (e2e)', () => {
       expect(disk.keys()).toEqual([]);
     });
 
-    it('TRK-08 rejects an MP3 sent as the cover with 400 and deletes both files', async () => {
-      await api
-        .post('/tracks')
-        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
-        .attach('cover', SAMPLE_MP3, {
-          filename: 'cover.jpg',
-          contentType: 'image/jpeg',
-        })
-        .field('title', 'Silence')
-        .field('artist', 'Nobody')
-        .expect(HttpStatus.BAD_REQUEST)
-        .expect(INVALID_FILE_TYPE);
+    it.each([
+      ['an MP3', SAMPLE_MP3],
+      ['text', NOT_AUDIO],
+    ])(
+      'NOCOV-02 ignores %s sent as the cover: 201, and only the audio stored',
+      async (_name, cover) => {
+        const response = await api
+          .post('/tracks')
+          .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
+          .attach('cover', cover, {
+            filename: 'cover.jpg',
+            contentType: 'image/jpeg',
+          })
+          .field('title', 'Silence')
+          .field('artist', 'Nobody')
+          .expect(HttpStatus.CREATED);
 
-      expect(await prismaService.track.count()).toBe(0);
-      expect(disk.keys()).toEqual([]);
-    });
-
-    it('TRK-08 rejects text sent as the cover with 400 and deletes both files', async () => {
-      await api
-        .post('/tracks')
-        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
-        .attach('cover', NOT_AUDIO, {
-          filename: 'cover.jpg',
-          contentType: 'image/jpeg',
-        })
-        .field('title', 'Silence')
-        .field('artist', 'Nobody')
-        .expect(HttpStatus.BAD_REQUEST)
-        .expect(INVALID_FILE_TYPE);
-
-      expect(await prismaService.track.count()).toBe(0);
-      expect(disk.keys()).toEqual([]);
-    });
+        expect(response.body).not.toHaveProperty('cover');
+        const saved = await trackRepository.findById(response.body.id);
+        expect(await prismaService.track.count()).toBe(1);
+        expect(disk.keys()).toEqual([saved?.getAudio().getUrl()]);
+      },
+    );
 
     it.each([
       ['without a title', { artist: 'Nobody' }],
@@ -382,14 +361,14 @@ describe('TrackController (e2e)', () => {
         .expect(HttpStatus.CREATED);
     });
 
-    it('TRK-10 rejects a cover over 10 MB with 413 and deletes both files', async () => {
+    it('NOCOV-02 ignores a cover over 10 MB: 201, and only the audio stored', async () => {
       const jpg = fs.readFileSync(SAMPLE_JPG);
       const oversized = Buffer.concat([
         jpg,
         Buffer.alloc(MAX_COVER_BYTES + 1 - jpg.length),
       ]);
 
-      await api
+      const response = await api
         .post('/tracks')
         .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
         .attach('cover', oversized, {
@@ -398,29 +377,12 @@ describe('TrackController (e2e)', () => {
         })
         .field('title', 'Silence')
         .field('artist', 'Nobody')
-        .expect(HttpStatus.PAYLOAD_TOO_LARGE);
-
-      expect(await prismaService.track.count()).toBe(0);
-      expect(disk.keys()).toEqual([]);
-    });
-
-    it('TRK-10 accepts a cover of exactly 10 MB', async () => {
-      const jpg = fs.readFileSync(SAMPLE_JPG);
-      const atLimit = Buffer.concat([
-        jpg,
-        Buffer.alloc(MAX_COVER_BYTES - jpg.length),
-      ]);
-
-      await api
-        .post('/tracks')
-        .attach('audio', SAMPLE_MP3, { contentType: 'audio/mpeg' })
-        .attach('cover', atLimit, {
-          filename: 'big.jpg',
-          contentType: 'image/jpeg',
-        })
-        .field('title', 'Silence')
-        .field('artist', 'Nobody')
         .expect(HttpStatus.CREATED);
+
+      expect(response.body).not.toHaveProperty('cover');
+      const saved = await trackRepository.findById(response.body.id);
+      expect(await prismaService.track.count()).toBe(1);
+      expect(disk.keys()).toEqual([saved?.getAudio().getUrl()]);
     });
 
     it('TRK-11 rejects an MP3 whose duration cannot be read with 400 and deletes the files', async () => {

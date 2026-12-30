@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import type { MediaFileKind } from '@src/core/service/track-management.service.js';
 
-/** What a link serves: the audio to play, the audio to download, or the cover. */
+/** What a link serves: the audio to play, or the audio to download. */
 export type MediaKind = MediaFileKind;
 
 /** How long a link works (Q2). */
@@ -21,7 +21,6 @@ const UUID_PATTERN =
 const KIND_CODES: Record<MediaKind, string> = {
   stream: 's',
   download: 'd',
-  cover: 'c',
 };
 
 const KINDS_BY_CODE = new Map(

@@ -52,7 +52,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       inject: [ConfigService],
       useFactory: createMailOptions,
     }),
-    // Audio files and covers live in MinIO (S3-compatible), see persistence/storage.
+    // Audio files live in MinIO (S3-compatible), see persistence/storage.
     StorageModule.forRootAsync({
       inject: [ConfigService],
       useFactory: createStorageOptions,

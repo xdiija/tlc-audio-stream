@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { S3Disk, type StorageModuleOptions } from '@nestjs/storage';
 
-/** The disk (in MinIO, one bucket) that holds audio files and their covers. */
+/** The disk (in MinIO, one bucket) that holds the audio files. */
 export const MEDIA_DISK = 'media';
 
 /** `StorageModule` options: the `media` disk points at MinIO (S3-compatible). */

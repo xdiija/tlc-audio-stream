@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
-import { CoverEntity } from '@src/core/entity/cover.entity.js';
 import { TrackEntity } from '@src/core/entity/track.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
 import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
@@ -9,7 +8,7 @@ import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.se
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
 
 /** The file a signed link serves (see `MediaLinkSigner`). */
-export type MediaFileKind = 'stream' | 'download' | 'cover';
+export type MediaFileKind = 'stream' | 'download';
 
 export interface CreateTrackData {
   /** The uploader: always the signed-in user, never a field of the request. */
@@ -20,8 +19,6 @@ export interface CreateTrackData {
   /** Storage key of the uploaded MP3. */
   audioKey: string;
   audioBytes: number;
-  /** Storage key of the uploaded JPEG cover, when one was sent. */
-  coverKey?: string;
 }
 
 @Injectable()
@@ -51,9 +48,6 @@ export class TrackManagementService {
         sizeInKb: Math.ceil(data.audioBytes / 1024),
         duration: Math.round(duration),
       }),
-      cover: data.coverKey
-        ? CoverEntity.createNew({ url: data.coverKey })
-        : undefined,
     });
     await this.trackRepository.create(track);
     return track;
@@ -79,21 +73,16 @@ export class TrackManagementService {
 
   /**
    * The storage key a signed link serves. The signature is the authority, so the owner is not
-   * checked; a deleted track, or a cover link of a track with none, is not found (LINK-08).
+   * checked; a deleted track is not found (LINK-08).
    */
   async resolveMedia(
     trackId: string,
-    kind: MediaFileKind,
   ): Promise<{ key: string; track: TrackEntity }> {
     const track = await this.trackRepository.findById(trackId);
-    const key =
-      kind === 'cover'
-        ? track?.getCover()?.getUrl()
-        : track?.getAudio().getUrl();
-    if (!track || key === undefined) {
+    if (!track) {
       throw new TrackNotFoundException();
     }
-    return { key, track };
+    return { key: track.getAudio().getUrl(), track };
   }
 
   /**

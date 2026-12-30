@@ -55,12 +55,8 @@ export class UserRepository {
   }
 
   /**
-   * Deletes the user with its refresh tokens, email tokens and reset codes, in one transaction.
-   * The token tables have no foreign key to `User` (see schema.prisma).
-   */
-  /**
-   * Deletes the user with their tokens, reset codes and tracks (the FK cascades to tracks, audio
-   * and cover rows), in one transaction, and returns the storage keys of the deleted tracks. The
+   * Deletes the user with their tokens, reset codes and tracks (the FK cascades to tracks and audio
+   * rows), in one transaction, and returns the storage keys of the deleted tracks. The
    * user row is locked first: an upload's insert checks the FK against it, so one that arrives
    * meanwhile waits and then fails, and none commits a track whose keys this list misses.
    */
@@ -73,20 +69,13 @@ export class UserRepository {
       }
       const tracks = await tx.track.findMany({
         where: { userId: id },
-        select: {
-          Audio: { select: { url: true } },
-          Cover: { select: { url: true } },
-        },
+        select: { Audio: { select: { url: true } } },
       });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
       await tx.emailToken.deleteMany({ where: { userId: id } });
       await tx.resetCode.deleteMany({ where: { email: user.email } });
       await tx.user.delete({ where: { id } });
-      return tracks.flatMap((track) =>
-        [track.Audio?.url, track.Cover?.url].filter(
-          (key): key is string => key !== undefined,
-        ),
-      );
+      return tracks.flatMap((track) => (track.Audio ? [track.Audio.url] : []));
     });
   }
 

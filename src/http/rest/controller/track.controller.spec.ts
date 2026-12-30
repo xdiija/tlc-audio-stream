@@ -28,7 +28,6 @@ describe('TrackController', () => {
   const trackManagementService = { createTrack: vi.fn() };
   const mediaStorageService = { delete: vi.fn() };
   const audio = storedUpload('audio/a.mp3', 'audio/mpeg', 417010);
-  const cover = storedUpload('covers/a.jpg', 'image/jpeg');
   const body = { title: 'Silence', artist: 'Nobody' };
   const user = {
     id: '00000000-0000-4000-8000-000000000001',
@@ -65,15 +64,12 @@ describe('TrackController', () => {
       .mockImplementation(() => undefined);
 
     await expect(
-      controller.uploadTrack(user, body, { audio: [audio], cover: [cover] }),
+      controller.uploadTrack(user, body, { audio: [audio] }),
     ).rejects.toThrow('database down');
 
-    expect(mediaStorageService.delete).toHaveBeenCalledWith([
-      'audio/a.mp3',
-      'covers/a.jpg',
-    ]);
+    expect(mediaStorageService.delete).toHaveBeenCalledWith(['audio/a.mp3']);
     expect(logged).toHaveBeenCalledWith(
-      'Could not delete uploaded files: audio/a.mp3, covers/a.jpg',
+      'Could not delete uploaded files: audio/a.mp3',
       expect.stringContaining('minio down'),
     );
   });
@@ -85,12 +81,9 @@ describe('TrackController', () => {
     mediaStorageService.delete.mockResolvedValue(undefined);
 
     await expect(
-      controller.uploadTrack(user, body, { audio: [audio], cover: [cover] }),
+      controller.uploadTrack(user, body, { audio: [audio] }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
-    expect(mediaStorageService.delete).toHaveBeenCalledWith([
-      'audio/a.mp3',
-      'covers/a.jpg',
-    ]);
+    expect(mediaStorageService.delete).toHaveBeenCalledWith(['audio/a.mp3']);
   });
 });
