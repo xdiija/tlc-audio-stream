@@ -19,6 +19,11 @@ Em desenvolvimento, todo e-mail que a app envia cai no Mailpit: caixa de entrada
 
 O Docker Hub não distribui mais as imagens do MinIO. `minio/minio:latest` e `minio/mc:latest` precisam já estar em cache na máquina.
 
+### Front-end e proxy
+
+- **CORS:** só a origem do `FRONTEND_URL` pode chamar a API pelo navegador, com credenciais. O reset por código guarda a transação num cookie, então o front chama com `credentials: 'include'` (front e API precisam estar no mesmo site, como `app.exemplo.com` e `api.exemplo.com`, para o cookie seguir). O front consegue ler `Content-Disposition`, `Content-Range`, `Accept-Ranges` e `Content-Length` das respostas.
+- **Proxy:** atrás de um load balancer ou proxy reverso, defina `TRUST_PROXY` com o número de proxies na frente da app (normalmente `1`), ou os endereços deles. Sem isso, os limites por IP contam o IP do proxy, e todo mundo divide o mesmo limite. Sem proxy, deixe sem definir: o `X-Forwarded-For` é ignorado. `TRUST_PROXY=true` é recusado na subida, porque deixaria qualquer cliente escolher o próprio IP.
+
 Os nomes da infra (projeto do compose, banco e bucket) continuam `fakeflix`, de antes da mudança para áudio.
 
 ## Rodando
@@ -52,7 +57,7 @@ Toda rota exige `Authorization: Bearer <accessToken>`, exceto as de cadastro, lo
 
 - O access token dura 15 minutos e continua valendo até expirar, mesmo depois de um logout ou troca de senha. O refresh token dura 30 dias, contando a rotação.
 - Os links dos e-mails apontam para o front (`FRONTEND_URL/verify-email?token=` e `FRONTEND_URL/reset-password?token=`), que deve fazer o POST com o token.
-- Limites: 100 requisições por minuto por IP (os links assinados contam), e 5 a cada 15 minutos por e-mail (ou usuário) e IP em login, esqueci a senha, reset por código e reenvio da verificação. Acima disso, `429`.
+- Limites: 100 requisições por minuto por IP (os links assinados contam; atrás de proxy, veja `TRUST_PROXY`), e 5 a cada 15 minutos por e-mail (ou usuário) e IP em login, esqueci a senha, reset por código e reenvio da verificação. Acima disso, `429`.
 
 ```bash
 curl -X POST http://localhost:3000/auth/signup -H 'Content-Type: application/json' \
