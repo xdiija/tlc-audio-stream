@@ -66,7 +66,7 @@ export function LibraryPage() {
                     {track.artist}
                   </p>
                 </div>
-                <div className="flex items-center gap-3 text-sm">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                   {status.label && (
                     <span>
                       {status.label}

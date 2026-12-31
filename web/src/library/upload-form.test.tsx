@@ -108,6 +108,31 @@ describe('upload', () => {
     },
   );
 
+  it('UI-01 the file picker reads in pt-BR, shows the chosen file, and is empty again after sending', async () => {
+    signedInApi();
+    server.use(
+      http.post(`${API}/tracks`, () =>
+        HttpResponse.json(track({ title: 'Minha música' }), { status: 201 }),
+      ),
+    );
+    renderApp('/');
+    expect(await screen.findByText('Escolher arquivo')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum arquivo escolhido')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const input = screen.getByLabelText('Arquivo MP3') as HTMLInputElement;
+    await user.upload(input, mp3());
+    expect(screen.getByText('musica.mp3')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Título'), 'Minha música');
+    await user.type(screen.getByLabelText('Artista'), 'Alguém');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(
+      await screen.findByText('Nenhum arquivo escolhido'),
+    ).toBeInTheDocument();
+    expect(input.value).toBe('');
+  });
+
   it('UP-02 a file of exactly 50 MB is sent', async () => {
     signedInApi({ tracks: [] });
     let calls = 0;
