@@ -26,6 +26,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: src/auth/account-throttler.guard.ts:LIM-01 (src/auth)
 - last seen: 2026-12-29T13:09:11Z
 
+### L-003 - Parse every client-sent header or cookie value so a malformed one is refused with the route's own 4xx, and test it with a value that fails to decode, not only with a well-formed unknown one
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `http-auth` · harmful: 0
+- features: web-frontend
+- evidence: src/http/rest/auth/refresh-cookie.ts:read (http-auth)
+- last seen: 2026-12-31T15:25:14Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.

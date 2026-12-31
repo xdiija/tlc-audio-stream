@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 3,
+  "next_id": 4,
   "lessons": [
     {
       "id": "L-001",
@@ -40,6 +40,24 @@
       ],
       "created": "2026-12-29T13:09:11Z",
       "last_seen": "2026-12-29T13:09:11Z"
+    },
+    {
+      "id": "L-003",
+      "key": "weak_test::parse every client sent header or cookie value so a malformed one is refused with the route s own 4xx and test it with a value that fails to decode not only with a well formed unknown one",
+      "text": "Parse every client-sent header or cookie value so a malformed one is refused with the route's own 4xx, and test it with a value that fails to decode, not only with a well-formed unknown one",
+      "signal": "weak_test",
+      "scope": "http-auth",
+      "status": "candidate",
+      "features": [
+        "web-frontend"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "src/http/rest/auth/refresh-cookie.ts:read (http-auth)"
+      ],
+      "created": "2026-12-31T15:25:14Z",
+      "last_seen": "2026-12-31T15:25:14Z"
     }
   ]
 }
