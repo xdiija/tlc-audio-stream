@@ -1,6 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { nextPage, PAGE_SIZE, TRACKS_KEY } from './cache';
+import {
+  anyImporting,
+  nextPage,
+  PAGE_SIZE,
+  POLL_MS,
+  TRACKS_KEY,
+} from './cache';
 import type { TrackPage } from './types';
 
 /** The user's tracks, 20 at a time, newest first (LIB-02, LIB-03). */
@@ -17,5 +23,8 @@ export function useTracks(enabled: boolean) {
       return data;
     },
     getNextPageParam: (last, pages) => nextPage(last, pages),
+    // LIB-05: every loaded page is read again while an import runs, and polling stops after.
+    refetchInterval: (query) =>
+      anyImporting(query.state.data) ? POLL_MS : false,
   });
 }

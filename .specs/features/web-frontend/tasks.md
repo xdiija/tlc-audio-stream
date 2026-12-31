@@ -29,7 +29,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Where: `/account`, `ConfirmDialog`
 - [x] **S8** Upload - UP-01, UP-02, UP-03, UP-04
   Where: `web/src/library/upload-form.tsx`, `cache.ts` insert, `messages.ts` (`POST /tracks` keyed by message)
-- [ ] **S9** Status, polling, download e exclusão - LIB-05, LIB-06, LIB-07, LIB-08
+- [x] **S9** Status, polling, download e exclusão - LIB-05, LIB-06, LIB-07, LIB-08
   Where: `web/src/library/status.ts`, `cache.ts` delete and invalidate, `ConfirmDialog` for tracks
 - [ ] **S10** Importar do YouTube - IMPW-01, IMPW-02, IMPW-03, IMPW-04, IMPW-05, IMPW-06
   Where: `web/src/library/import-form.tsx`, `messages.ts` (`/tracks/import` 400 and 429 keyed by message)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { track } from '@/test/fixtures';
-import { flattenPages, nextPage } from './cache';
+import { flattenPages, nextPage, removeTrack } from './cache';
 import type { TrackPage } from './types';
 
 const page = (n: number, items: TrackPage['items'], total: number) => ({
@@ -43,5 +43,22 @@ describe('the loaded pages', () => {
       second.items[1].title,
     ]);
     expect(total).toBe(4);
+  });
+});
+
+describe('removeTrack', () => {
+  it('LIB-08 drops the track from every page and lowers each total by one', () => {
+    const a = track();
+    const b = track();
+    const data = {
+      pages: [
+        { items: [a], page: 1, limit: 1, total: 2 },
+        { items: [b], page: 2, limit: 1, total: 2 },
+      ],
+      pageParams: [1, 2],
+    };
+    const after = removeTrack(data, a.id)!;
+    expect(after.pages.map((p) => p.items)).toEqual([[], [b]]);
+    expect(after.pages.map((p) => p.total)).toEqual([1, 1]);
   });
 });

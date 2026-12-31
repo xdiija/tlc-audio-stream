@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { createAccount, signIn } from './support';
 
 test('MONO-02 the dev server serves the app, which signs in against the API', async ({

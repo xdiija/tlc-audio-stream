@@ -11,7 +11,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["email", "password", "name"],
+                "required": [
+                  "email",
+                  "password",
+                  "name"
+                ],
                 "properties": {
                   "email": {
                     "type": "string"
@@ -39,7 +43,9 @@
             }
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/login": {
@@ -52,7 +58,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["email", "password"],
+                "required": [
+                  "email",
+                  "password"
+                ],
                 "properties": {
                   "email": {
                     "type": "string"
@@ -77,7 +86,9 @@
             }
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/refresh": {
@@ -96,7 +107,9 @@
             }
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/logout": {
@@ -108,7 +121,9 @@
             "description": ""
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/verify-email": {
@@ -121,7 +136,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["token"],
+                "required": [
+                  "token"
+                ],
                 "properties": {
                   "token": {
                     "type": "string"
@@ -138,11 +155,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["emailVerified"],
+                  "required": [
+                    "emailVerified"
+                  ],
                   "properties": {
                     "emailVerified": {
                       "type": "boolean",
-                      "enum": [true]
+                      "enum": [
+                        true
+                      ]
                     }
                   }
                 }
@@ -150,7 +171,9 @@
             }
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/verify-email/resend": {
@@ -162,7 +185,9 @@
             "description": ""
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/password/forgot": {
@@ -175,7 +200,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["email"],
+                "required": [
+                  "email"
+                ],
                 "properties": {
                   "email": {
                     "type": "string"
@@ -190,7 +217,9 @@
             "description": ""
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/password/reset": {
@@ -203,7 +232,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["token", "password"],
+                "required": [
+                  "token",
+                  "password"
+                ],
                 "properties": {
                   "token": {
                     "type": "string"
@@ -221,7 +253,9 @@
             "description": ""
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/auth/password/reset-code": {
@@ -234,7 +268,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["email", "code", "password"],
+                "required": [
+                  "email",
+                  "code",
+                  "password"
+                ],
                 "properties": {
                   "email": {
                     "type": "string"
@@ -255,7 +293,9 @@
             "description": ""
           }
         },
-        "tags": ["Auth"]
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/me": {
@@ -274,7 +314,9 @@
             }
           }
         },
-        "tags": ["Me"]
+        "tags": [
+          "Me"
+        ]
       },
       "delete": {
         "operationId": "MeController_deleteAccount",
@@ -285,7 +327,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["password"],
+                "required": [
+                  "password"
+                ],
                 "properties": {
                   "password": {
                     "type": "string"
@@ -300,7 +344,9 @@
             "description": ""
           }
         },
-        "tags": ["Me"]
+        "tags": [
+          "Me"
+        ]
       }
     },
     "/me/password": {
@@ -313,7 +359,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["currentPassword", "newPassword"],
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ],
                 "properties": {
                   "currentPassword": {
                     "type": "string"
@@ -338,7 +387,9 @@
             }
           }
         },
-        "tags": ["Me"]
+        "tags": [
+          "Me"
+        ]
       }
     },
     "/tracks/{id}": {
@@ -366,7 +417,9 @@
             }
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       },
       "delete": {
         "operationId": "TrackController_deleteTrack",
@@ -385,7 +438,9 @@
             "description": ""
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       }
     },
     "/tracks": {
@@ -421,7 +476,9 @@
             }
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       },
       "post": {
         "operationId": "TrackController_uploadTrack",
@@ -432,7 +489,11 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "required": ["audio", "title", "artist"],
+                "required": [
+                  "audio",
+                  "title",
+                  "artist"
+                ],
                 "properties": {
                   "audio": {
                     "type": "string",
@@ -461,7 +522,9 @@
             }
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       }
     },
     "/tracks/{id}/stream-url": {
@@ -489,7 +552,9 @@
             }
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       }
     },
     "/tracks/{id}/download-url": {
@@ -517,7 +582,9 @@
             }
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       }
     },
     "/tracks/import": {
@@ -530,7 +597,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["url"],
+                "required": [
+                  "url"
+                ],
                 "properties": {
                   "url": {
                     "type": "string"
@@ -558,7 +627,9 @@
             }
           }
         },
-        "tags": ["Track"]
+        "tags": [
+          "Track"
+        ]
       }
     },
     "/media/{token}": {
@@ -579,7 +650,9 @@
             "description": ""
           }
         },
-        "tags": ["Media"]
+        "tags": [
+          "Media"
+        ]
       }
     }
   },
@@ -621,7 +694,13 @@
             "format": "date-time"
           }
         },
-        "required": ["id", "email", "name", "emailVerified", "createdAt"]
+        "required": [
+          "id",
+          "email",
+          "name",
+          "emailVerified",
+          "createdAt"
+        ]
       },
       "SignupResponseDto": {
         "type": "object",
@@ -637,7 +716,11 @@
             "$ref": "#/components/schemas/UserResponseDto"
           }
         },
-        "required": ["accessToken", "expiresIn", "user"]
+        "required": [
+          "accessToken",
+          "expiresIn",
+          "user"
+        ]
       },
       "AccessTokenResponseDto": {
         "type": "object",
@@ -650,7 +733,10 @@
             "description": "Seconds until the access token expires."
           }
         },
-        "required": ["accessToken", "expiresIn"]
+        "required": [
+          "accessToken",
+          "expiresIn"
+        ]
       },
       "AudioResponseDto": {
         "type": "object",
@@ -663,15 +749,27 @@
             "type": "integer"
           }
         },
-        "required": ["id", "sizeInKb"]
+        "required": [
+          "id",
+          "sizeInKb"
+        ]
       },
       "TrackStatus": {
         "type": "string",
-        "enum": ["importing", "ready", "failed"]
+        "enum": [
+          "importing",
+          "ready",
+          "failed"
+        ]
       },
       "TrackFailureReason": {
         "type": "string",
-        "enum": ["unavailable", "too_large", "source_error", "interrupted"]
+        "enum": [
+          "unavailable",
+          "too_large",
+          "source_error",
+          "interrupted"
+        ]
       },
       "TrackResponseDto": {
         "type": "object",
@@ -754,7 +852,12 @@
             "type": "integer"
           }
         },
-        "required": ["items", "page", "limit", "total"]
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
       },
       "MediaLinkResponseDto": {
         "type": "object",
@@ -767,7 +870,10 @@
             "format": "date-time"
           }
         },
-        "required": ["url", "expiresAt"]
+        "required": [
+          "url",
+          "expiresAt"
+        ]
       }
     }
   }

@@ -51,3 +51,30 @@ export function insertTrack(
     })),
   };
 }
+
+/** LIB-08: the deleted track leaves every page, and the total drops by one. */
+export function removeTrack(
+  data: InfiniteData<TrackPage> | undefined,
+  id: string,
+): InfiniteData<TrackPage> | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items.filter((track) => track.id !== id),
+      total: Math.max(0, page.total - 1),
+    })),
+  };
+}
+
+/** LIB-05: whether any loaded track is still importing. */
+export function anyImporting(
+  data: InfiniteData<TrackPage> | undefined,
+): boolean {
+  return (data?.pages ?? []).some((page) =>
+    page.items.some((track) => track.status === 'importing'),
+  );
+}
+
+export const POLL_MS = 3_000;

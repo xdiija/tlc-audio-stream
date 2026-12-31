@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { flattenPages } from '@/library/cache';
 import { formatDuration } from '@/library/format';
 import { trackStatus } from '@/library/status';
+import { TrackActions } from '@/library/track-actions';
 import { UploadTrackForm } from '@/library/upload-form';
 import { useTracks } from '@/library/use-tracks';
 import { useMe } from '@/session/use-me';
@@ -16,7 +17,14 @@ export function LibraryPage() {
 
   return (
     <main className="mx-auto grid max-w-4xl gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Sua biblioteca</h1>
+      <div className="flex items-baseline justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Sua biblioteca</h1>
+        {tracks.isSuccess && total > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {total === 1 ? '1 faixa' : `${total} faixas`}
+          </p>
+        )}
+      </div>
       {me.data && !verified && <VerificationBanner />}
       {verified && <UploadTrackForm />}
       {verified && tracks.isPending && (
@@ -62,6 +70,7 @@ export function LibraryPage() {
                   <span className="tabular-nums text-muted-foreground">
                     {formatDuration(track.duration)}
                   </span>
+                  <TrackActions track={track} />
                 </div>
               </li>
             );

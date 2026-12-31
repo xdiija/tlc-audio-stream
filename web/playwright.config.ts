@@ -20,6 +20,8 @@ export default defineConfig({
       env: {
         FRONTEND_URL: 'http://localhost:5173',
         API_URL: 'http://localhost:3000',
+        // e2e/test.ts gives every test its own X-Forwarded-For (its own per-IP budget).
+        TRUST_PROXY: 'loopback',
       },
     },
     {
