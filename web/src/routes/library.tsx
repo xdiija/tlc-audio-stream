@@ -2,6 +2,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { flattenPages } from '@/library/cache';
 import { formatDuration } from '@/library/format';
+import { ImportTrackForm } from '@/library/import-form';
 import { trackStatus } from '@/library/status';
 import { TrackActions } from '@/library/track-actions';
 import { UploadTrackForm } from '@/library/upload-form';
@@ -26,7 +27,12 @@ export function LibraryPage() {
         )}
       </div>
       {me.data && !verified && <VerificationBanner />}
-      {verified && <UploadTrackForm />}
+      {verified && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <UploadTrackForm />
+          <ImportTrackForm />
+        </div>
+      )}
       {verified && tracks.isPending && (
         <p role="status" className="text-muted-foreground">
           Carregando…

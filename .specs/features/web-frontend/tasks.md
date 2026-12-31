@@ -31,7 +31,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Where: `web/src/library/upload-form.tsx`, `cache.ts` insert, `messages.ts` (`POST /tracks` keyed by message)
 - [x] **S9** Status, polling, download e exclusão - LIB-05, LIB-06, LIB-07, LIB-08
   Where: `web/src/library/status.ts`, `cache.ts` delete and invalidate, `ConfirmDialog` for tracks
-- [ ] **S10** Importar do YouTube - IMPW-01, IMPW-02, IMPW-03, IMPW-04, IMPW-05, IMPW-06
+- [x] **S10** Importar do YouTube - IMPW-01, IMPW-02, IMPW-03, IMPW-04, IMPW-05, IMPW-06
   Where: `web/src/library/import-form.tsx`, `messages.ts` (`/tracks/import` 400 and 429 keyed by message)
 - [ ] **S11** Player na barra do rodapé - PLAY-01, PLAY-02, PLAY-03, PLAY-04, PLAY-05, LIB-09
   Where: `web/src/player/` (`PlayerProvider`, `queue.ts` `nextReady`), `RootLayout`; `web/e2e/player.spec.ts` for PLAY-02 and PLAY-05

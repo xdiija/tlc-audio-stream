@@ -23,6 +23,23 @@ const KNOWN: Record<string, Known[]> = {
   ],
   'PUT /me/password': [{ status: 403, text: 'Senha atual incorreta.' }],
   'DELETE /me': [{ status: 403, text: 'Senha incorreta.' }],
+  'POST /tracks/import': [
+    {
+      status: 400,
+      message: 'Invalid YouTube URL.',
+      text: 'Link do YouTube inválido. Use o link de um vídeo.',
+    },
+    {
+      status: 409,
+      text: 'Você já tem esta faixa na biblioteca ou ela ainda está sendo importada.',
+    },
+    // The per-IP limit answers 429 too, with its own message: that one is generic.
+    {
+      status: 429,
+      message: 'Too many imports in progress.',
+      text: 'Você já tem 3 importações em andamento. Espere uma terminar.',
+    },
+  ],
 };
 
 /** Every account form answers a 429 the same way (ACC-05). */

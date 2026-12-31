@@ -8,6 +8,8 @@ import { API } from './support';
  * `X-Forwarded-For` only from loopback (`TRUST_PROXY=loopback` in playwright.config.ts).
  */
 export const test = base.extend<{ clientIp: string }>({
+  // Playwright reads a fixture's dependencies from its first parameter's pattern: none here.
+  // oxlint-disable-next-line no-empty-pattern
   clientIp: async ({}, use) => {
     await use(`10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`);
   },

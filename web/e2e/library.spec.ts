@@ -14,8 +14,8 @@ test('UP-01 uploads a real MP3 to the API and shows it on top of the list', asyn
   ).toBeVisible();
 
   await page.getByLabel('Arquivo MP3').setInputFiles(`${FIXTURES}sample.mp3`);
-  await page.getByLabel('Título').fill('Amostra');
-  await page.getByLabel('Artista').fill('Fixture');
+  await page.getByLabel('Título', { exact: true }).fill('Amostra');
+  await page.getByLabel('Artista', { exact: true }).fill('Fixture');
   await page.getByRole('button', { name: 'Enviar' }).click();
 
   const first = page
@@ -37,12 +37,12 @@ test('UP-03 the API refusing a file that is not an MP3 shows "O arquivo não é 
   await page
     .getByLabel('Arquivo MP3')
     .setInputFiles(`${FIXTURES}not-audio.mp3`);
-  await page.getByLabel('Título').fill('Falsa');
-  await page.getByLabel('Artista').fill('Fixture');
+  await page.getByLabel('Título', { exact: true }).fill('Falsa');
+  await page.getByLabel('Artista', { exact: true }).fill('Fixture');
   await page.getByRole('button', { name: 'Enviar' }).click();
 
   await expect(page.getByText('O arquivo não é um MP3 válido.')).toBeVisible();
-  await expect(page.getByLabel('Título')).toHaveValue('Falsa');
+  await expect(page.getByLabel('Título', { exact: true })).toHaveValue('Falsa');
   await expect(page.getByRole('list', { name: 'Faixas' })).toHaveCount(0);
 });
 
@@ -53,8 +53,8 @@ test('LIB-07 LIB-08 downloads a ready track as "Artista - Título.mp3", then del
   const { email } = await createVerifiedAccount(request);
   await signIn(page, email);
   await page.getByLabel('Arquivo MP3').setInputFiles(`${FIXTURES}short.mp3`);
-  await page.getByLabel('Título').fill('Curta');
-  await page.getByLabel('Artista').fill('Fixture');
+  await page.getByLabel('Título', { exact: true }).fill('Curta');
+  await page.getByLabel('Artista', { exact: true }).fill('Fixture');
   await page.getByRole('button', { name: 'Enviar' }).click();
   const list = page.getByRole('list', { name: 'Faixas' });
   await expect(list).toContainText('Curta');

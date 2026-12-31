@@ -71,3 +71,14 @@ export const uploadSchema = z.object({
   artist: text(ARTIST_RULES.blank, ARTIST_RULES.long),
 });
 export type UploadForm = z.infer<typeof uploadSchema>;
+
+/** An optional title or artist: blank means "take it from the video" and is not sent (IMPW-01). */
+const optionalText = (long: string) =>
+  z.string().trim().max(200, long).optional();
+
+export const importSchema = z.object({
+  url: z.string().trim().min(1, 'Cole o link de um vídeo do YouTube.'),
+  title: optionalText(TITLE_RULES.long),
+  artist: optionalText(ARTIST_RULES.long),
+});
+export type ImportForm = z.infer<typeof importSchema>;
