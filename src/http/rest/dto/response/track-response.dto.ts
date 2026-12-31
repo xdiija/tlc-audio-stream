@@ -1,11 +1,25 @@
 import { Expose, Type } from 'class-transformer';
 import {
   IsDate,
+  IsIn,
   IsInt,
   IsString,
   IsUUID,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import type {
+  TrackFailureReason,
+  TrackStatus,
+} from '@src/core/entity/track.entity.js';
+
+const STATUSES: TrackStatus[] = ['importing', 'ready', 'failed'];
+const FAILURE_REASONS: TrackFailureReason[] = [
+  'unavailable',
+  'too_large',
+  'source_error',
+  'interrupted',
+];
 
 /** No `url`: the link to play comes from `GET /tracks/:id/stream-url` (RESP-01). */
 export class AudioResponseDto {
@@ -31,15 +45,28 @@ export class TrackResponseDto {
   @Expose()
   artist: string;
 
-  /** Whole seconds. */
+  /** Whole seconds; null until the track is ready (STAT-02). */
+  @ValidateIf((_, value) => value !== null)
   @IsInt()
   @Expose()
-  duration: number;
+  duration: number | null;
 
+  /** Null until the track is ready (STAT-02). */
+  @ValidateIf((_, value) => value !== null)
   @ValidateNested()
   @Type(() => AudioResponseDto)
   @Expose()
-  audio: AudioResponseDto;
+  audio: AudioResponseDto | null;
+
+  @IsIn(STATUSES)
+  @Expose()
+  status: TrackStatus;
+
+  /** Null unless `status` is `failed` (STAT-01). */
+  @ValidateIf((_, value) => value !== null)
+  @IsIn(FAILURE_REASONS)
+  @Expose()
+  failureReason: TrackFailureReason | null;
 
   @IsDate()
   @Expose()

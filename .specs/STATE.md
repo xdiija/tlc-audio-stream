@@ -19,6 +19,26 @@ Features: `accounts` → `user-library` → `youtube-import`. Each has its own s
 
 **Decided**: 2026-12-29. Q: "Cada usuário terá um limite de armazenamento?" User: "Sem cota por enquanto (Recommended)". Only the 50 MB per-file limit applies.
 
+### AD-005: o front entra no mesmo repositório, como monorepo em duas etapas
+
+**Decided**: 2026-12-31. Q: "Estrutura: monorepo em duas etapas (agora um workspace `web/` ao lado da API, que continua na raiz; depois do merge do backend, um PR só de reorganização para `apps/api` + `apps/web`) ou repositório separado?" User: "monorepo em duas etapas".
+
+### AD-006: o refresh token passa a viajar num cookie httpOnly
+
+**Decided**: 2026-12-31. Q: "Refresh token: manter no corpo da resposta (front guarda em `localStorage`) ou pedir para mudar o backend e mandá-lo num cookie `httpOnly`?" User: "refresh token em cookie httpOnly". Muda o contrato de `/auth/signup`, `/auth/login`, `/auth/refresh` e `/auth/logout`.
+
+### AD-007: o front inclui a tela de importação do YouTube
+
+**Decided**: 2026-12-31. Q: "Escopo do primeiro front: só contas + biblioteca, ou já com a tela do `youtube-import`?" User: "vamos incluir a tela do youtube import também".
+
+### AD-008: importações do YouTube rodam no processo do app, com uma instância só
+
+**Decided**: 2026-12-31. Q: "Onde roda a importação depois do 202? [...]" User: "No próprio processo (Recommended) — Um serviço do app roda a importação em segundo plano. Ao subir, o app marca como interrupted o que ficou 'importando' (Q10). Não precisa de infra nova e os testes trocam o yt-dlp por um dublê. Limite: funciona com uma instância só do app, porque com duas, uma que reinicia marcaria como falhadas as importações da outra."
+- **Reason**: no new infrastructure; resuming an import was declined (`youtube-import` Q10).
+- **Trade-off**: the app runs as one instance. Running two needs this decision superseded (a queue, or an owner per import).
+- **Scope**: `youtube-import` and any later background work.
+- **Status**: active
+
 ## Testing
 
 > From `AGENTS.md`, `package.json`, `vitest.config.ts`, `vitest.config.e2e.ts` and the existing specs. Confirmed by the user with the audio-tracks tasks.

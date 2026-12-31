@@ -4,6 +4,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
+import { YoutubeImportService } from '@src/core/service/youtube-import.service.js';
 import { MediaLinkSigner } from '@src/http/rest/media/media-link.signer.js';
 import { TrackController } from './track.controller.js';
 
@@ -45,6 +46,7 @@ describe('TrackController', () => {
         { provide: TrackManagementService, useValue: trackManagementService },
         { provide: MediaStorageService, useValue: mediaStorageService },
         { provide: MediaLinkSigner, useValue: { sign: vi.fn() } },
+        { provide: YoutubeImportService, useValue: { startImport: vi.fn() } },
       ],
     }).compile();
     controller = module.get(TrackController);

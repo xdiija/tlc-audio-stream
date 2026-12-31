@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
-import { TrackEntity } from '@src/core/entity/track.entity.js';
+import {
+  TrackEntity,
+  type TrackFailureReason,
+} from '@src/core/entity/track.entity.js';
 import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exception.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 
@@ -17,8 +20,8 @@ type TrackWithMedia = Prisma.TrackGetPayload<{
 export class TrackRepository {
   private readonly model: PrismaService['track'];
 
-  constructor(prismaService: PrismaService) {
-    this.model = prismaService.track;
+  constructor(private readonly prisma: PrismaService) {
+    this.model = prisma.track;
   }
 
   /** Writes the track with its audio in one statement. */
@@ -31,6 +34,7 @@ export class TrackRepository {
           userId: track.getOwnerId(),
           title: track.getTitle(),
           artist: track.getArtist(),
+          status: 'ready',
           createdAt: track.getCreatedAt(),
           updatedAt: track.getUpdatedAt(),
           Audio: { create: audio.serialize() },
@@ -49,6 +53,110 @@ export class TrackRepository {
     }
   }
 
+  /**
+   * Saves a new import, `importing` (IMP-01). Runs under the owner's row lock, so a user's imports
+   * are checked one at a time; an owner who is gone is `OwnerNotFoundException`.
+   */
+  async createImport(track: TrackEntity): Promise<TrackEntity> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const owner = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "User" WHERE id = ${track.getOwnerId()}::uuid FOR UPDATE`;
+        if (owner.length === 0) {
+          throw new OwnerNotFoundException();
+        }
+        await tx.track.create({
+          data: {
+            id: track.getId(),
+            userId: track.getOwnerId(),
+            title: track.getTitle(),
+            artist: track.getArtist(),
+            status: 'importing',
+            sourceVideoId: track.getSourceVideoId(),
+            createdAt: track.getCreatedAt(),
+            updatedAt: track.getUpdatedAt(),
+          },
+        });
+      });
+      return track;
+    } catch (error) {
+      if (error instanceof OwnerNotFoundException) {
+        throw error;
+      }
+      this.handleAndThrowError(error);
+    }
+  }
+
+  /** Records the key an import writes to; `false` when the track is no longer importing. */
+  async setPendingKey(id: string, key: string): Promise<boolean> {
+    try {
+      const { count } = await this.model.updateMany({
+        where: { id, status: 'importing' },
+        data: { pendingAudioKey: key },
+      });
+      return count === 1;
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
+  /**
+   * Makes an import `ready` with its audio, in one transaction, only if its owner and the track
+   * still exist and it is still `importing`; `false` otherwise (N2). The owner's row is read
+   * `FOR SHARE`, so this waits for, or blocks, `UserRepository.delete`'s `FOR UPDATE`.
+   */
+  async completeImport(
+    id: string,
+    ownerId: string,
+    audio: AudioEntity,
+  ): Promise<boolean> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const owner = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "User" WHERE id = ${ownerId}::uuid FOR SHARE`;
+        if (owner.length === 0) {
+          return false;
+        }
+        const rows = await tx.$queryRaw<{ status: string }[]>`
+          SELECT status::text AS status FROM "Track"
+          WHERE id = ${id}::uuid AND "userId" = ${ownerId}::uuid FOR UPDATE`;
+        if (rows[0]?.status !== 'importing') {
+          return false;
+        }
+        await tx.track.update({
+          where: { id },
+          data: {
+            status: 'ready',
+            failureReason: null,
+            pendingAudioKey: null,
+            updatedAt: new Date(),
+            Audio: { create: audio.serialize() },
+          },
+        });
+        return true;
+      });
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
+  /** Ends an import as `failed`, if it is still `importing`. */
+  async failImport(id: string, reason: TrackFailureReason): Promise<void> {
+    try {
+      await this.model.updateMany({
+        where: { id, status: 'importing' },
+        data: {
+          status: 'failed',
+          failureReason: reason,
+          pendingAudioKey: null,
+          updatedAt: new Date(),
+        },
+      });
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
   /** The track, only when it belongs to `ownerId`: another user's is not loaded at all (N1). */
   async findForOwner(
     id: string,
@@ -59,10 +167,7 @@ export class TrackRepository {
         where: { id, userId: ownerId },
         include: trackInclude,
       });
-      if (!track?.Audio) {
-        return;
-      }
-      return this.mapToEntity(track, track.Audio);
+      return track ? this.mapToEntity(track) : undefined;
     } catch (error) {
       this.handleAndThrowError(error);
     }
@@ -74,10 +179,7 @@ export class TrackRepository {
         where: { id },
         include: trackInclude,
       });
-      if (!track?.Audio) {
-        return;
-      }
-      return this.mapToEntity(track, track.Audio);
+      return track ? this.mapToEntity(track) : undefined;
     } catch (error) {
       this.handleAndThrowError(error);
     }
@@ -105,9 +207,7 @@ export class TrackRepository {
         include: trackInclude,
       });
       return {
-        items: rows.flatMap((row) =>
-          row.Audio ? [this.mapToEntity(row, row.Audio)] : [],
-        ),
+        items: rows.map((row) => this.mapToEntity(row)),
         total,
       };
     } catch (error) {
@@ -150,25 +250,28 @@ export class TrackRepository {
     }
   }
 
-  private mapToEntity(
-    track: TrackWithMedia,
-    audio: NonNullable<TrackWithMedia['Audio']>,
-  ): TrackEntity {
+  private mapToEntity(track: TrackWithMedia): TrackEntity {
+    const audio = track.Audio;
     return TrackEntity.createFrom({
       id: track.id,
       ownerId: track.userId,
       title: track.title,
       artist: track.artist,
+      status: track.status,
+      failureReason: track.failureReason as TrackFailureReason | null,
+      sourceVideoId: track.sourceVideoId,
       createdAt: new Date(track.createdAt),
       updatedAt: new Date(track.updatedAt),
-      audio: AudioEntity.createFrom({
-        id: audio.id,
-        url: audio.url,
-        sizeInKb: audio.sizeInKb,
-        duration: audio.duration,
-        createdAt: new Date(audio.createdAt),
-        updatedAt: new Date(audio.updatedAt),
-      }),
+      audio: audio
+        ? AudioEntity.createFrom({
+            id: audio.id,
+            url: audio.url,
+            sizeInKb: audio.sizeInKb,
+            duration: audio.duration,
+            createdAt: new Date(audio.createdAt),
+            updatedAt: new Date(audio.updatedAt),
+          })
+        : undefined,
     });
   }
 

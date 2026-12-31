@@ -15,6 +15,9 @@ import { JwtAuth } from './auth/jwt-auth.provider.js';
 import { throttlerOptions } from './auth/throttler.config.js';
 import { AccountService } from './core/service/account.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
+import { YoutubeImportService } from './core/service/youtube-import.service.js';
+import { YoutubeSource } from './core/port/youtube-source.js';
+import { UnconfiguredYoutubeSource } from './youtube/unconfigured-youtube.source.js';
 import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MediaController } from './http/rest/controller/media.controller.js';
@@ -77,6 +80,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     TrackRepository,
     AudioMetadataService,
     TrackManagementService,
+    YoutubeImportService,
+    { provide: YoutubeSource, useClass: UnconfiguredYoutubeSource },
     UserRepository,
     PrismaRefreshTokenStore,
     PrismaEmailTokenStore,

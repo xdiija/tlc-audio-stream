@@ -28,6 +28,11 @@ import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exce
 import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import {
+  type StartImportBody,
+  YoutubeImportService,
+} from '@src/core/service/youtube-import.service.js';
+import { InvalidYoutubeUrlException } from '@src/core/exception/invalid-youtube-url.exception.js';
+import {
   MediaLinkResponseDto,
   TrackListResponseDto,
   TrackResponseDto,
@@ -54,6 +59,7 @@ export class TrackController {
     private readonly trackManagementService: TrackManagementService,
     private readonly mediaStorageService: MediaStorageService,
     private readonly mediaLinkSigner: MediaLinkSigner,
+    private readonly youtubeImportService: YoutubeImportService,
   ) {}
 
   /** One of the user's tracks (LIB-05). */
@@ -164,6 +170,38 @@ export class TrackController {
     }
   }
 
+  /**
+   * Starts importing a YouTube video's audio: answers 202 with the track `importing` (IMP-01).
+   * JSON body `{ url, title?, artist? }`.
+   */
+  @Post('import')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
+  async importTrack(
+    @CurrentUser() user: AuthUser,
+    @Body() body: StartImportBody | undefined,
+  ): Promise<TrackResponseDto> {
+    try {
+      // The owner comes from the access token only (IMP-01, N1).
+      const track = await this.youtubeImportService.startImport(
+        user.id,
+        body ?? {},
+      );
+      return this.toTrackResponse(track);
+    } catch (error) {
+      if (
+        error instanceof InvalidYoutubeUrlException ||
+        error instanceof InvalidTrackException
+      ) {
+        throw new BadRequestException(error.message);
+      }
+      if (error instanceof OwnerNotFoundException) {
+        throw new UnauthorizedException();
+      }
+      throw error;
+    }
+  }
+
   /** Deletes one of the user's tracks and its files (DEL-01). */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -193,15 +231,22 @@ export class TrackController {
     }
   }
 
-  /** A track as every route answers it: no storage key (RESP-02), no cover (NOCOV-01). */
+  /**
+   * A track as every route answers it: no storage key (RESP-02), no cover (NOCOV-01), with its
+   * status; `duration` and `audio` are null until it is ready (STAT-01, STAT-02).
+   */
   private toTrackResponse(track: TrackEntity): TrackResponseDto {
-    const audio = track.getAudio();
+    const audio = track.isReady() ? track.getAudio() : undefined;
     return {
       id: track.getId(),
       title: track.getTitle(),
       artist: track.getArtist(),
-      duration: audio.getDuration(),
-      audio: { id: audio.getId(), sizeInKb: audio.getSizeInKb() },
+      duration: audio ? audio.getDuration() : null,
+      audio: audio
+        ? { id: audio.getId(), sizeInKb: audio.getSizeInKb() }
+        : null,
+      status: track.getStatus(),
+      failureReason: track.getFailureReason(),
       createdAt: track.getCreatedAt(),
       updatedAt: track.getUpdatedAt(),
     };
