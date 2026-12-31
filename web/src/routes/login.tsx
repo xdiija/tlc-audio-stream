@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { api } from '@/api/client';
@@ -18,9 +18,11 @@ export function LoginPage() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
-    const { data, error: body, response } = await withCookieLock(() =>
-      api.POST('/auth/login', { body: values }),
-    );
+    const {
+      data,
+      error: body,
+      response,
+    } = await withCookieLock(() => api.POST('/auth/login', { body: values }));
     if (!data) {
       setError(apiError('POST /auth/login', response.status, body));
       return;
@@ -57,6 +59,20 @@ export function LoginPage() {
           </Button>
         </form>
       </Card>
+      <div className="flex justify-between text-sm">
+        <Link
+          to="/signup"
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          Criar conta
+        </Link>
+        <Link
+          to="/forgot-password"
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          Esqueci a senha
+        </Link>
+      </div>
     </main>
   );
 }

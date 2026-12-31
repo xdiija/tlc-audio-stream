@@ -12,10 +12,18 @@ const page = (n: number, items: TrackPage['items'], total: number) => ({
 
 describe('the loaded pages', () => {
   it('LIB-03 asks for the next page while fewer tracks are loaded than total', () => {
-    const first = page(1, Array.from({ length: 20 }, () => track()), 25);
+    const first = page(
+      1,
+      Array.from({ length: 20 }, () => track()),
+      25,
+    );
     expect(nextPage(first, [first])).toBe(2);
 
-    const second = page(2, Array.from({ length: 5 }, () => track()), 25);
+    const second = page(
+      2,
+      Array.from({ length: 5 }, () => track()),
+      25,
+    );
     expect(nextPage(second, [first, second])).toBeUndefined();
   });
 

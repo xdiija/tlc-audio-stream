@@ -7,11 +7,24 @@ type Known = { status: number; message?: string; text: string };
  * Each API answer the spec names, by route, status and (when two share them) the API's English
  * message, which is a key only and never shown.
  */
+const TOO_MANY = {
+  status: 429,
+  text: 'Muitas tentativas. Tente de novo em alguns minutos.',
+};
+
 const KNOWN: Record<string, Known[]> = {
   'POST /auth/login': [
     { status: 401, text: 'E-mail ou senha incorretos.' },
-    { status: 429, text: 'Muitas tentativas. Tente de novo em alguns minutos.' },
+    TOO_MANY,
   ],
+  'POST /auth/signup': [
+    { status: 409, text: 'Este e-mail já tem uma conta.' },
+    TOO_MANY,
+  ],
+  'POST /auth/verify-email': [
+    { status: 400, text: 'Link inválido ou vencido.' },
+  ],
+  'POST /auth/verify-email/resend': [TOO_MANY],
 };
 
 export function apiError(

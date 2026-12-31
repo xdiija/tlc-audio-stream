@@ -21,7 +21,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Where: `web/src/api/client.ts` (middleware, clone and replay), `web/src/session/session.ts` (`withCookieLock`, three-state `refresh`), `web/src/session/broadcast.ts`, `web/e2e/session.spec.ts`
 - [x] **S4** Biblioteca: lista, "Carregar mais", vazia, carregando e erro, o aviso de e-mail não verificado, os guardas de rota e a mensagem genérica - LIB-01, LIB-02, LIB-03, LIB-04, LIB-10, ACC-14, UI-01
   Where: `web/src/library/` (`useTracks`, `cache.ts` `flattenPages`, `format.ts`), `web/src/api/messages.ts`, route `beforeLoad`
-- [ ] **S5** Cadastro e verificação do e-mail - ACC-01, ACC-02, ACC-03, ACC-06, ACC-07
+- [x] **S5** Cadastro e verificação do e-mail - ACC-01, ACC-02, ACC-03, ACC-06, ACC-07
   Where: `web/src/forms/rules.ts`, `/signup`, `/verify-email`, the banner's resend, the `['me']` invalidation and focus refetch
 - [ ] **S6** Recuperação da senha por link e por código, e o 429 nos formulários de conta - ACC-05, ACC-08, ACC-09, ACC-10
   Where: `/forgot-password`, `/reset-password`; `web/e2e/accounts.spec.ts` reads the code and the link from Mailpit

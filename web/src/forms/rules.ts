@@ -1,7 +1,23 @@
 import { z } from 'zod';
 
+const NAME_RULE = 'O nome deve ter de 1 a 100 caracteres.';
+const PASSWORD_RULE = 'A senha deve ter de 8 a 128 caracteres.';
+
+/** The API's bounds (`UserEntity.checkPassword`, the name's 1..100): checked before sending (ACC-03). */
+export const password = z
+  .string()
+  .min(8, PASSWORD_RULE)
+  .max(128, PASSWORD_RULE);
+
 export const loginSchema = z.object({
   email: z.string().trim().min(1, 'Informe o e-mail.'),
   password: z.string().min(1, 'Informe a senha.'),
 });
 export type LoginForm = z.infer<typeof loginSchema>;
+
+export const signupSchema = z.object({
+  name: z.string().trim().min(1, NAME_RULE).max(100, NAME_RULE),
+  email: z.string().trim().min(1, 'Informe o e-mail.'),
+  password,
+});
+export type SignupForm = z.infer<typeof signupSchema>;

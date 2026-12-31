@@ -5,6 +5,7 @@ import { formatDuration } from '@/library/format';
 import { trackStatus } from '@/library/status';
 import { useTracks } from '@/library/use-tracks';
 import { useMe } from '@/session/use-me';
+import { VerificationBanner } from '@/session/verification-banner';
 
 export function LibraryPage() {
   const me = useMe();
@@ -15,9 +16,7 @@ export function LibraryPage() {
   return (
     <main className="mx-auto grid max-w-4xl gap-4 p-4">
       <h1 className="text-2xl font-semibold">Sua biblioteca</h1>
-      {me.data && !verified && (
-        <Alert>Confirme seu e-mail para usar a biblioteca.</Alert>
-      )}
+      {me.data && !verified && <VerificationBanner />}
       {verified && tracks.isPending && (
         <p role="status" className="text-muted-foreground">
           Carregando…

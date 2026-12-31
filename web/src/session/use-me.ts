@@ -12,5 +12,7 @@ export function useMe() {
       if (!data) throw new Error(`GET /me answered ${response.status}`);
       return data;
     },
+    // A verification done in another tab or by the email link shows up on return (ACC-06, LIB-01).
+    refetchOnWindowFocus: (query) => query.state.data?.emailVerified === false,
   });
 }

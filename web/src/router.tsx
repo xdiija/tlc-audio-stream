@@ -14,6 +14,7 @@ import { ForgotPasswordPage } from '@/routes/forgot-password';
 import { LibraryPage } from '@/routes/library';
 import { LoginPage } from '@/routes/login';
 import { SignupPage } from '@/routes/signup';
+import { VerifyEmailPage } from '@/routes/verify-email';
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -78,7 +79,18 @@ const forgotPasswordRoute = createRoute({
   component: ForgotPasswordPage,
 });
 
+/** Open to anyone: the email's link may be opened signed in or not. */
+const verifyEmailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/verify-email',
+  validateSearch: (search: Record<string, unknown>): { token?: string } => ({
+    token: typeof search.token === 'string' ? search.token : undefined,
+  }),
+  component: VerifyEmailPage,
+});
+
 const routeTree = rootRoute.addChildren([
+  verifyEmailRoute,
   authedRoute.addChildren([libraryRoute, accountRoute]),
   guestRoute.addChildren([loginRoute, signupRoute, forgotPasswordRoute]),
 ]);

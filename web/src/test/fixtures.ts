@@ -20,7 +20,10 @@ export function track(overrides: Partial<Track> = {}): Track {
     title: `Faixa ${n}`,
     artist: `Artista ${n}`,
     duration: 180,
-    audio: { id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`, sizeInKb: 3000 },
+    audio: {
+      id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+      sizeInKb: 3000,
+    },
     status: 'ready',
     failureReason: null,
     createdAt: '2026-12-31T00:00:00.000Z',
@@ -33,9 +36,10 @@ export function track(overrides: Partial<Track> = {}): Track {
  * The API as a signed-in user sees it: `GET /me` answers `me`, `GET /tracks` pages `tracks`
  * (newest first, as given). Returns what was asked of it.
  */
-export function signedInApi(
-  { me = ME, tracks = [] as Track[] }: { me?: typeof ME; tracks?: Track[] } = {},
-) {
+export function signedInApi({
+  me = ME,
+  tracks = [] as Track[],
+}: { me?: typeof ME; tracks?: Track[] } = {}) {
   const seen = { trackPages: [] as { page: number; limit: number }[] };
   server.use(
     http.get(`${API}/me`, () => HttpResponse.json(me)),
