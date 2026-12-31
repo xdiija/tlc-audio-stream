@@ -54,10 +54,10 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
 ## Checks
 
 **C1** - One real import against YouTube: a public video ends `ready` and plays through its stream link (IMP-02)
-Proof: command `yarn start:dev` with `YT_DLP_PATH=/tmp/yt-spike/yt-dlp FFMPEG_PATH=/tmp/yt-spike/ffmpeg`, `POST /tracks/import` for `https://youtu.be/jNQXAC9IVRw`, then poll `GET /tracks/:id` until `ready` and fetch the stream link
+Proof: walk - `yarn build`, then `YT_DLP_PATH=/tmp/yt-spike/yt-dlp FFMPEG_PATH=/tmp/yt-spike/ffmpeg PORT=3111 node dist/main` with `docker compose up -d`; sign up, verify the user, `POST /tracks/import` for `https://youtu.be/jNQXAC9IVRw`, poll `GET /tracks/:id` until `ready`, fetch the stream link
 
 ## Handoff
 
 **Settled mid-build:** branch e STATE.md (2026-12-31): "Deixar como está (minha recomendação). São três entradas só de documentação, que não interferem no backend. Elas entram no PR do youtube-import, são do front." - trabalho na própria pasta, na branch `feat/youtube-import`; AD-005..AD-007 entram no PR junto com AD-008; `.specs/features/web-frontend/` fica fora dos commits
 **Dispatched:** none
-**Walked:** none
+**Walked:** C1, 2026-12-31, at `7cbd861`, against the real YouTube with the spike's `yt-dlp` 2026.12.12 and `ffmpeg` 7.0.2 and MinIO from `docker compose up -d`. The boot logged no "cannot run". A throwaway user signed up through `/auth/signup` was verified in the database. `POST /tracks/import` `{"url":"https://youtu.be/jNQXAC9IVRw"}` answered 202 `importing` with title `"YouTube jNQXAC9IVRw"` and artist `"YouTube"`. About 12 s later `GET /tracks/:id` showed `ready`, title "Me at the zoo", artist "jawed", duration 19, sizeInKb 298. The stream link answered 200 `audio/mpeg` with 304556 bytes starting `ID3`, and `Range: bytes=0-99` answered 206. `watch?v=aaaaaaaaaaa` ended `failed`/`unavailable` in about 3 s, logging "This video is unavailable". `DELETE /me` (204) removed the user, the tracks and the files.
