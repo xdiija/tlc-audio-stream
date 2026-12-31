@@ -7,6 +7,7 @@ import { TrackNotReadyException } from '@src/core/exception/track-not-ready.exce
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
+import { YoutubeImportService } from '@src/core/service/youtube-import.service.js';
 
 /** The file a signed link serves (see `MediaLinkSigner`). */
 export type MediaFileKind = 'stream' | 'download';
@@ -30,6 +31,7 @@ export class TrackManagementService {
     private readonly trackRepository: TrackRepository,
     private readonly audioMetadataService: AudioMetadataService,
     private readonly mediaStorageService: MediaStorageService,
+    private readonly youtubeImportService: YoutubeImportService,
   ) {}
 
   async createTrack(data: CreateTrackData): Promise<TrackEntity> {
@@ -105,6 +107,7 @@ export class TrackManagementService {
     if (!keys) {
       throw new TrackNotFoundException();
     }
+    this.youtubeImportService.cancel(id);
     try {
       await this.mediaStorageService.delete(keys);
     } catch (error) {

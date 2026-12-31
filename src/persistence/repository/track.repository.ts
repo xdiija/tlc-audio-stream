@@ -325,18 +325,26 @@ export class TrackRepository {
     ownerId: string,
   ): Promise<string[] | undefined> {
     try {
-      const deleted = await this.model.delete({
-        where: { id, userId: ownerId },
-        include: trackInclude,
+      return await this.prisma.$transaction(async (tx) => {
+        // Locked before its audio is read: an import completing meanwhile (`completeImport`)
+        // either commits first and its key is read here, or finds the track gone (N2).
+        const rows = await tx.$queryRaw<{ pendingAudioKey: string | null }[]>`
+          SELECT "pendingAudioKey" FROM "Track"
+          WHERE id = ${id}::uuid AND "userId" = ${ownerId}::uuid FOR UPDATE`;
+        if (rows.length === 0) {
+          return undefined;
+        }
+        const audio = await tx.audio.findUnique({
+          where: { trackId: id },
+          select: { url: true },
+        });
+        await tx.track.delete({ where: { id } });
+        return [
+          ...(audio ? [audio.url] : []),
+          ...(rows[0].pendingAudioKey ? [rows[0].pendingAudioKey] : []),
+        ];
       });
-      return deleted.Audio ? [deleted.Audio.url] : [];
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
-      ) {
-        return undefined;
-      }
       this.handleAndThrowError(error);
     }
   }

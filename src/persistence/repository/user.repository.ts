@@ -69,13 +69,17 @@ export class UserRepository {
       }
       const tracks = await tx.track.findMany({
         where: { userId: id },
-        select: { Audio: { select: { url: true } } },
+        select: { pendingAudioKey: true, Audio: { select: { url: true } } },
       });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
       await tx.emailToken.deleteMany({ where: { userId: id } });
       await tx.resetCode.deleteMany({ where: { email: user.email } });
       await tx.user.delete({ where: { id } });
-      return tracks.flatMap((track) => (track.Audio ? [track.Audio.url] : []));
+      // An import's partial file too (youtube-import DEL-02).
+      return tracks.flatMap((track) => [
+        ...(track.Audio ? [track.Audio.url] : []),
+        ...(track.pendingAudioKey ? [track.pendingAudioKey] : []),
+      ]);
     });
   }
 

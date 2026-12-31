@@ -43,7 +43,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - The stored key is deleted on every failure.
 - [x] **S7** Restart, links of a track that is not ready, and the listing - STAT-06, STAT-07, STAT-08
   Where: `onApplicationBootstrap` with `failAllImporting` (and its keys), `getReadyTrack`, and the 409 on `stream-url`/`download-url`.
-- [ ] **S8** Deleting the track or the account while it imports - DEL-01, DEL-02
+- [x] **S8** Deleting the track or the account while it imports - DEL-01, DEL-02
   Where:
   - `deleteForOwner` as a locking transaction that returns `pendingAudioKey`, and `UserRepository.delete` collecting it.
   - `cancel`/`cancelForOwner`, wired into `TrackManagementService.deleteTrack` and `AccountService.deleteAccount`.

@@ -137,6 +137,23 @@ export class YoutubeImportService
   }
 
   /**
+   * Stops the job of a deleted track. Only saves work: a job that still finishes finds the track
+   * gone and deletes its file (`completeImport`, DEL-01).
+   */
+  cancel(trackId: string): void {
+    this.jobs.get(trackId)?.controller.abort('cancelled' satisfies AbortReason);
+  }
+
+  /** Stops every job of a deleted account (DEL-02). */
+  cancelForOwner(ownerId: string): void {
+    for (const job of this.jobs.values()) {
+      if (job.ownerId === ownerId) {
+        job.controller.abort('cancelled' satisfies AbortReason);
+      }
+    }
+  }
+
+  /**
    * What was `importing` when the app stopped has no job anymore: it ends `interrupted`, and the
    * file it was writing is deleted (STAT-06).
    */

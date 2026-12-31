@@ -3,7 +3,11 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
-import { signedInUser, signUp } from '@src/__test__/support/auth.js';
+import {
+  signedInUser,
+  signUp,
+  TEST_PASSWORD,
+} from '@src/__test__/support/auth.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import {
   FakeYoutubeSource,
@@ -903,6 +907,114 @@ describe('YouTube import (e2e)', () => {
         [failed.body.id, 'failed'],
         [uploaded.body.id, 'ready'],
       ]);
+    });
+  });
+
+  describe('deleting while it imports', () => {
+    /** Waits until no import job of this app is running. */
+    async function jobsDone() {
+      const jobs = (
+        module.get(YoutubeImportService) as unknown as {
+          jobs: Map<string, unknown>;
+        }
+      ).jobs;
+      await vi.waitFor(() => expect(jobs.size).toBe(0), {
+        timeout: 5000,
+        interval: 20,
+      });
+    }
+
+    it('DEL-01 N2 answers 204, and the cancelled import leaves no track and no file', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      await vi.waitFor(() => expect(youtube.isHeld(VIDEO)).toBe(true));
+
+      await a.api
+        .delete(`/tracks/${started.body.id}`)
+        .expect(HttpStatus.NO_CONTENT);
+      youtube.release(VIDEO);
+      await jobsDone();
+
+      await a.api
+        .get(`/tracks/${started.body.id}`)
+        .expect(HttpStatus.NOT_FOUND);
+      expect(await prisma.track.count()).toBe(0);
+      expect(await prisma.audio.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('DEL-01 N2 an import that finishes after its track was deleted creates no track and deletes its file', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      await vi.waitFor(() => expect(youtube.isHeld(VIDEO)).toBe(true));
+
+      // Gone without the cancel (as from another process): the job runs to its end.
+      await prisma.track.delete({ where: { id: started.body.id } });
+      youtube.release(VIDEO);
+      await jobsDone();
+
+      expect(await prisma.track.count()).toBe(0);
+      expect(await prisma.audio.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('DEL-02 N2 deleting the account while it imports leaves no track and no file', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      await vi.waitFor(() => expect(youtube.isHeld(VIDEO)).toBe(true));
+
+      await a.api
+        .delete('/me')
+        .send({ password: TEST_PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+      youtube.release(VIDEO);
+      await jobsDone();
+
+      expect(await prisma.track.count({ where: { id: started.body.id } })).toBe(
+        0,
+      );
+      expect(await prisma.audio.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('DEL-02 N2 an import that finishes after its account was deleted creates no track and deletes its file', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+      await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      await vi.waitFor(() => expect(youtube.isHeld(VIDEO)).toBe(true));
+
+      // Gone without the cancel: the job runs to its end.
+      await module.get(UserRepository).delete(a.user.id);
+      youtube.release(VIDEO);
+      await jobsDone();
+
+      expect(await prisma.track.count()).toBe(0);
+      expect(await prisma.audio.count()).toBe(0);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('DEL-01 deleting a track whose file is still being written also deletes that file', async () => {
+      const a = await signedInUser(app);
+      const key = `audio/${randomUUID()}.mp3`;
+      await disk.put(key, SHORT_MP3_BYTES, { contentType: 'audio/mpeg' });
+      const track = await prisma.track.create({
+        data: {
+          id: randomUUID(),
+          userId: a.user.id,
+          title: 'Half written',
+          artist: 'YouTube',
+          status: 'importing',
+          sourceVideoId: VIDEO,
+          pendingAudioKey: key,
+        },
+      });
+
+      await a.api.delete(`/tracks/${track.id}`).expect(HttpStatus.NO_CONTENT);
+
+      expect(disk.keys()).toEqual([]);
     });
   });
 });
