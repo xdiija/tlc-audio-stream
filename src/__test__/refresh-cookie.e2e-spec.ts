@@ -185,4 +185,126 @@ describe('Refresh-token cookie (e2e)', () => {
       .set('Cookie', refreshCookie(refreshToken))
       .expect(HttpStatus.OK);
   });
+
+  /** COOK-04..06: the response tells the browser to drop the cookie. */
+  function expectCookieExpired(response: Response) {
+    const line = refreshCookieHeader(response);
+    expect(line).toBeDefined();
+    expect(refreshTokenOf(response)).toBeUndefined();
+    expect(attributesOf(line as string)).toMatchObject({
+      'max-age': '0',
+      httponly: true,
+      secure: true,
+      samesite: 'Strict',
+      path: '/',
+    });
+  }
+
+  it('COOK-02 never returns the refresh token in a body or in a header other than Set-Cookie', async () => {
+    const signup = await request(server())
+      .post('/auth/signup')
+      .send({ email: 'c02@example.com', password: TEST_PASSWORD, name: 'C' })
+      .expect(HttpStatus.CREATED);
+    const loginResponse = await login('c02@example.com').expect(HttpStatus.OK);
+    const refreshed = await request(server())
+      .post('/auth/refresh')
+      .set('Cookie', refreshCookie(refreshTokenOf(loginResponse) as string))
+      .expect(HttpStatus.OK);
+    const changed = await request(server())
+      .put('/me/password')
+      .set('Authorization', `Bearer ${refreshed.body.accessToken}`)
+      .send({
+        currentPassword: TEST_PASSWORD,
+        newPassword: 'a brand new password',
+      })
+      .expect(HttpStatus.OK);
+
+    for (const response of [signup, loginResponse, refreshed, changed]) {
+      const token = refreshTokenOf(response) as string;
+      expect(token).toEqual(expect.any(String));
+      expect(response.body).not.toHaveProperty('refreshToken');
+      expect(response.text).not.toContain(token);
+      for (const [name, value] of Object.entries(response.headers)) {
+        if (name === 'set-cookie') continue;
+        expect(String(value), name).not.toContain(token);
+      }
+    }
+  });
+
+  it("COOK-04 logout revokes the cookie's token, answers 204 and expires the cookie", async () => {
+    const { accessToken, refreshToken } = await signUp(app);
+
+    const response = await request(server())
+      .post('/auth/logout')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('Cookie', refreshCookie(refreshToken))
+      .expect(HttpStatus.NO_CONTENT);
+
+    expectCookieExpired(response);
+    await request(server())
+      .post('/auth/refresh')
+      .set('Cookie', refreshCookie(refreshToken))
+      .expect(HttpStatus.UNAUTHORIZED);
+  });
+
+  it('COOK-05 answers 401 to a spent token and expires the cookie', async () => {
+    const { refreshToken } = await signUp(app);
+    await request(server())
+      .post('/auth/refresh')
+      .set('Cookie', refreshCookie(refreshToken))
+      .expect(HttpStatus.OK);
+
+    const response = await request(server())
+      .post('/auth/refresh')
+      .set('Cookie', refreshCookie(refreshToken))
+      .expect(HttpStatus.UNAUTHORIZED);
+
+    expectCookieExpired(response);
+  });
+
+  it('COOK-05 answers 401 to a revoked token and expires the cookie', async () => {
+    const { accessToken, refreshToken } = await signUp(app);
+    await request(server())
+      .post('/auth/logout')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('Cookie', refreshCookie(refreshToken))
+      .expect(HttpStatus.NO_CONTENT);
+
+    const response = await request(server())
+      .post('/auth/refresh')
+      .set('Cookie', refreshCookie(refreshToken))
+      .expect(HttpStatus.UNAUTHORIZED);
+
+    expectCookieExpired(response);
+  });
+
+  it('COOK-05 answers 401 to an expired token and expires the cookie', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-01T00:00:00Z'));
+      const { refreshToken } = await signUp(app);
+      vi.setSystemTime(new Date('2026-12-02T00:00:00Z'));
+
+      const response = await request(server())
+        .post('/auth/refresh')
+        .set('Cookie', refreshCookie(refreshToken))
+        .expect(HttpStatus.UNAUTHORIZED);
+
+      expectCookieExpired(response);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('COOK-06 deleting the account expires the cookie', async () => {
+    const { accessToken } = await signUp(app);
+
+    const response = await request(server())
+      .delete('/me')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ password: TEST_PASSWORD })
+      .expect(HttpStatus.NO_CONTENT);
+
+    expectCookieExpired(response);
+  });
 });

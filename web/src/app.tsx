@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, type RouterHistory } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { GENERIC_ERROR } from '@/api/messages';
 import { createAppRouter } from '@/router';
+import { onSessionEnd } from '@/session/end-session';
 import { session, type RefreshResult } from '@/session/session';
 
 /**
@@ -18,13 +19,25 @@ export async function boot(): Promise<RefreshResult> {
 export function App({
   initial,
   history,
+  queryClient: given,
 }: {
   initial: RefreshResult;
   history?: RouterHistory;
+  queryClient?: QueryClient;
 }) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(() => given ?? new QueryClient());
   const [router] = useState(() => createAppRouter(queryClient, history));
   const [status, setStatus] = useState(initial);
+
+  // Ending a session leaves nothing of the account behind: no cached answer, no protected page.
+  useEffect(
+    () =>
+      onSessionEnd(async () => {
+        queryClient.clear();
+        await router.navigate({ to: '/login' });
+      }),
+    [queryClient, router],
+  );
 
   if (status === 'error') {
     return (

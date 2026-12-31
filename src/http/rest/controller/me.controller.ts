@@ -79,10 +79,12 @@ export class MeController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteAccount(
     @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response,
     @Body() body: { password?: unknown } = {},
   ): Promise<void> {
     try {
       await this.accountService.deleteAccount(user, body.password);
+      this.refreshCookie.clear(res);
     } catch (error) {
       throw toHttpError(error);
     }

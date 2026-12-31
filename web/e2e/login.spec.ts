@@ -48,3 +48,21 @@ test('SESS-01 opening the app with no cookie shows the login screen', async ({
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test('SESS-05 "Sair" ends the sign-in: reopening the app shows the login screen', async ({
+  page,
+  request,
+}) => {
+  const { email } = await createAccount(request);
+  await signIn(page, email);
+  await expect(
+    page.getByRole('heading', { name: 'Sua biblioteca' }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sair' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+});

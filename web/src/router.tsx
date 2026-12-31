@@ -8,6 +8,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { session } from '@/session/session';
+import { AuthedLayout } from '@/routes/authed-layout';
 import { LibraryPage } from '@/routes/library';
 import { LoginPage } from '@/routes/login';
 
@@ -26,10 +27,17 @@ const requireSession = () => {
   if (!session.token()) throw redirect({ to: '/login' });
 };
 
-const libraryRoute = createRoute({
+/** Every page of a signed-in user, under the header with "Sair". */
+const authedRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/',
+  id: 'authed',
   beforeLoad: requireSession,
+  component: AuthedLayout,
+});
+
+const libraryRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: '/',
   component: LibraryPage,
 });
 
@@ -39,7 +47,10 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
-const routeTree = rootRoute.addChildren([libraryRoute, loginRoute]);
+const routeTree = rootRoute.addChildren([
+  authedRoute.addChildren([libraryRoute]),
+  loginRoute,
+]);
 
 export function createAppRouter(
   queryClient: QueryClient,

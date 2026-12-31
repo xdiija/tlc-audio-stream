@@ -15,7 +15,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
 - [x] **S1** Login de ponta a ponta: o cookie no login e no refresh, o workspace `web/`, os tipos do OpenAPI, a sessão ao abrir o app e a tela de login - COOK-01, COOK-03, MONO-01, MONO-02, ACC-04, SESS-01
   Where: `src/http/rest/auth/refresh-cookie.ts`, `auth.controller.ts`, `me.controller.ts` (only `changePassword`'s `attach`), `account-response.dto.ts`, `src/http/openapi/`, `src/openapi.ts`, `src/__test__/support/auth.ts`, every e2e that read `refreshToken` from a body, root `package.json` (`workspaces`, `openapi` script), `vitest.config*.ts` (`exclude: ['web/**']`), `web/` (Vite, Tailwind, shadcn, router, Query, `api/client.ts`, `session/session.ts`, `main.tsx`, `/login`), `web/playwright.config.ts`
   Gate also runs: `yarn test:e2e` (the account e2e files whose `refreshToken` reads move to the cookie)
-- [ ] **S2** Resto do contrato do cookie e o logout no front - COOK-02, COOK-04, COOK-05, COOK-06, SESS-05
+- [x] **S2** Resto do contrato do cookie e o logout no front - COOK-02, COOK-04, COOK-05, COOK-06, SESS-05
   Where: `auth.controller.ts` (`logout`, `refresh` errors), `me.controller.ts` (`deleteAccount`), `web/src/session/end-session.ts`, the header's "Sair"
 - [ ] **S3** Sessão robusta: renovar no 401 e repetir, trava entre abas, token só em memória, logout que alcança as outras abas - SESS-02, SESS-03, SESS-04, SESS-06
   Where: `web/src/api/client.ts` (middleware, clone and replay), `web/src/session/session.ts` (`withCookieLock`, three-state `refresh`), `web/src/session/broadcast.ts`, `web/e2e/session.spec.ts`

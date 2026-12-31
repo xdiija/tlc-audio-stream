@@ -126,13 +126,20 @@ export class AuthController {
   ): Promise<AccessTokenResponseDto> {
     const token = this.refreshCookie.read(req);
     if (token === undefined) {
+      this.refreshCookie.clear(res);
       throw new UnauthorizedException('Invalid refresh token');
     }
-    // `RefreshTokenError` is already a 401.
-    return this.refreshCookie.attach(
-      res,
-      await this.tokenService.refresh(token),
-    );
+    try {
+      return await this.refreshCookie.attach(
+        res,
+        await this.tokenService.refresh(token),
+      );
+    } catch (error) {
+      // A spent, revoked or expired token: the browser drops it (COOK-05). `RefreshTokenError` is
+      // already a 401.
+      this.refreshCookie.clear(res);
+      throw error;
+    }
   }
 
   /**
@@ -145,8 +152,11 @@ export class AuthController {
   async logout(
     @CurrentUser() user: AuthUser,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     const token = this.refreshCookie.read(req);
+    // This browser is signed out whatever the token was (COOK-04).
+    this.refreshCookie.clear(res);
     if (token === undefined) {
       return;
     }
