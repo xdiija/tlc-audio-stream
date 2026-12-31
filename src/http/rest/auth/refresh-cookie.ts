@@ -44,7 +44,7 @@ export class RefreshCookie {
       const index = part.indexOf('=');
       if (index > 0 && part.slice(0, index).trim() === REFRESH_COOKIE) {
         const value = part.slice(index + 1).trim();
-        return value === '' ? undefined : decodeURIComponent(value);
+        return value === '' ? undefined : decodeCookieValue(value);
       }
     }
     return undefined;
@@ -53,5 +53,18 @@ export class RefreshCookie {
   /** Expires the cookie in the browser (`Max-Age=0`). */
   clear(res: Response): void {
     res.cookie(REFRESH_COOKIE, '', { ...ATTRIBUTES, maxAge: 0 });
+  }
+}
+
+/**
+ * A cookie value as the browser stored it. One that is not valid percent-encoding is no token the
+ * API issued (they are base64url): it is passed on as it came, so it is refused as an unknown
+ * token (401, cookie expired) instead of failing the request.
+ */
+function decodeCookieValue(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
   }
 }

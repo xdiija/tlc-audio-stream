@@ -14,6 +14,7 @@ import {
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
+import { REFRESH_COOKIE } from '@src/http/rest/auth/refresh-cookie.js';
 import request, { type Response } from 'supertest';
 
 const THIRTY_DAYS_S = 30 * 24 * 60 * 60;
@@ -294,6 +295,28 @@ describe('Refresh-token cookie (e2e)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('COOK-05 answers 401 to a cookie that is not valid percent-encoding and expires it', async () => {
+    // No token the API issues looks like this: it is an unknown token, not a server error.
+    const response = await request(server())
+      .post('/auth/refresh')
+      .set('Cookie', `${REFRESH_COOKIE}=%E0%A4%A`)
+      .expect(HttpStatus.UNAUTHORIZED);
+
+    expectCookieExpired(response);
+  });
+
+  it('COOK-04 logout with a cookie that is not valid percent-encoding answers 204 and expires it', async () => {
+    const { accessToken } = await signUp(app);
+
+    const response = await request(server())
+      .post('/auth/logout')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('Cookie', `${REFRESH_COOKIE}=%zz`)
+      .expect(HttpStatus.NO_CONTENT);
+
+    expectCookieExpired(response);
   });
 
   it('COOK-06 deleting the account expires the cookie', async () => {
