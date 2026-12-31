@@ -51,6 +51,12 @@ Features: `accounts` → `user-library` → `youtube-import`. Each has its own s
 | Store for `@nestjs/authentication` (`src/persistence/auth-store/`) | `authenticationStoreContract()` cases from `@nestjs/authentication/testing`, against the dev DB, each case a test named with the criterion it backs | every case of the store's contract, `concurrent: true` | `src/__test__/*.e2e-spec.ts` | the e2e command |
 | Prisma schema / config | build gate, plus the e2e that reads `information_schema` | - | - | - |
 
+| Front pure rule (`web/src/**`: forms, cache, status, queue, messages) | unit (Vitest, `web/`) | every rule and edge case, 1:1 to criteria | next to the file, `*.test.ts` | `yarn workspace web test --reporter=verbose` |
+| Front screen and hook | component (Vitest + jsdom + Testing Library, API mocked with MSW) | each criterion's states: happy, empty, loading, every named error | next to the file, `*.test.tsx` | same |
+| Front in a real browser (cookie, cross-tab, player across routes, widths) | browser e2e (Playwright, Chromium) against the real API and the Vite dev server | the criteria jsdom cannot hold: real cookies, `navigator.locks`, `BroadcastChannel`, layout | `web/e2e/*.spec.ts` | `yarn workspace web e2e --reporter=list` |
+
+Front tests are named `*.test.ts(x)`, and the root Vitest configs exclude `web/**`. Browser e2e needs `docker compose up -d` (Postgres, MinIO, Mailpit) and the migrations applied. Playwright starts the API and Vite itself.
+
 Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy`. The e2e files share one database and run one at a time (`fileParallelism: false`).
 
 Fixtures in `test/fixtures/` are real files of their type (detection reads the bytes).

@@ -4,7 +4,11 @@ import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
 import { AppModule } from '@src/app.module.js';
-import { signUp, TEST_PASSWORD } from '@src/__test__/support/auth.js';
+import {
+  refreshCookie,
+  signUp,
+  TEST_PASSWORD,
+} from '@src/__test__/support/auth.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
@@ -187,9 +191,10 @@ describe('Attempt limits (e2e)', () => {
       await request(app.getHttpServer())
         .get('/me')
         .expect(HttpStatus.UNAUTHORIZED);
-      await post('/auth/refresh', { refreshToken: 'x' }).expect(
-        HttpStatus.UNAUTHORIZED,
-      );
+      await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .set('Cookie', refreshCookie('x'))
+        .expect(HttpStatus.UNAUTHORIZED);
     }
 
     await request(app.getHttpServer())

@@ -6,6 +6,9 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
+  "workspaces": [
+    "web"
+  ],
   "scripts": {
     "build": "nest build",
     "deploy": "nest deploy",
@@ -19,7 +22,8 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "openapi": "nest build && node dist/openapi.js && yarn workspace web openapi:types"
   },
   "dependencies": {
     "@nestjs/authentication": "1.1.0",
@@ -31,6 +35,7 @@
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/schedule": "^12.0.5",
     "@nestjs/storage": "^0.0.5",
+    "@nestjs/swagger": "^12.2.0",
     "@nestjs/throttler": "6.8.0",
     "@prisma/client": "^5.11.0",
     "class-transformer": "^0.5.1",

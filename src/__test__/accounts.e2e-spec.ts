@@ -6,7 +6,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import { AppModule } from '@src/app.module.js';
-import { signUp, TEST_PASSWORD } from '@src/__test__/support/auth.js';
+import {
+  refreshCookie,
+  refreshTokenOf,
+  signUp,
+  TEST_PASSWORD,
+} from '@src/__test__/support/auth.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
@@ -68,9 +73,9 @@ describe('Accounts (e2e)', () => {
           createdAt: expect.any(String),
         },
         accessToken: expect.any(String),
-        refreshToken: expect.any(String),
         expiresIn: 900,
       });
+      expect(refreshTokenOf(response)).toEqual(expect.any(String));
       const row = await prisma.user.findUnique({
         where: { id: response.body.user.id },
       });
@@ -182,9 +187,9 @@ describe('Accounts (e2e)', () => {
 
       expect(response.body).toEqual({
         accessToken: expect.any(String),
-        refreshToken: expect.any(String),
         expiresIn: 900,
       });
+      expect(refreshTokenOf(response)).toEqual(expect.any(String));
       const me = await request(app.getHttpServer())
         .get('/me')
         .set('Authorization', `Bearer ${response.body.accessToken}`)
@@ -229,8 +234,12 @@ describe('Accounts (e2e)', () => {
   });
 
   describe('POST /auth/refresh and /auth/logout', () => {
-    const refresh = (refreshToken: unknown) =>
-      request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
+    const refresh = (refreshToken: string | undefined) => {
+      const req = request(app.getHttpServer()).post('/auth/refresh');
+      return refreshToken === undefined
+        ? req
+        : req.set('Cookie', refreshCookie(refreshToken));
+    };
     const me = (accessToken: string) =>
       request(app.getHttpServer())
         .get('/me')
@@ -243,10 +252,10 @@ describe('Accounts (e2e)', () => {
 
       expect(response.body).toEqual({
         accessToken: expect.any(String),
-        refreshToken: expect.any(String),
         expiresIn: 900,
       });
-      expect(response.body.refreshToken).not.toBe(refreshToken);
+      expect(refreshTokenOf(response)).toEqual(expect.any(String));
+      expect(refreshTokenOf(response)).not.toBe(refreshToken);
       await me(response.body.accessToken).expect(HttpStatus.OK);
       const rows = await prisma.refreshToken.findMany({
         where: { userId: user.id },
@@ -262,7 +271,7 @@ describe('Accounts (e2e)', () => {
 
       await refresh(refreshToken).expect(HttpStatus.UNAUTHORIZED);
 
-      await refresh(first.body.refreshToken).expect(HttpStatus.UNAUTHORIZED);
+      await refresh(refreshTokenOf(first)).expect(HttpStatus.UNAUTHORIZED);
     });
 
     it('AUTH-11 answers 401 to a token that was never issued', async () => {
@@ -277,13 +286,20 @@ describe('Accounts (e2e)', () => {
           .post('/auth/login')
           .send({ email: 'hugo@example.com', password: TEST_PASSWORD })
           .expect(HttpStatus.OK);
-      const phone = (await login()).body;
-      const laptop = (await login()).body;
+      const signIn = async () => {
+        const response = await login();
+        return {
+          accessToken: response.body.accessToken as string,
+          refreshToken: refreshTokenOf(response) as string,
+        };
+      };
+      const phone = await signIn();
+      const laptop = await signIn();
 
       await request(app.getHttpServer())
         .post('/auth/logout')
         .set('Authorization', `Bearer ${phone.accessToken}`)
-        .send({ refreshToken: phone.refreshToken })
+        .set('Cookie', refreshCookie(phone.refreshToken))
         .expect(HttpStatus.NO_CONTENT);
 
       await refresh(phone.refreshToken).expect(HttpStatus.UNAUTHORIZED);
@@ -299,7 +315,7 @@ describe('Accounts (e2e)', () => {
 
       await request(app.getHttpServer())
         .post('/auth/logout')
-        .send({ refreshToken })
+        .set('Cookie', refreshCookie(refreshToken))
         .expect(HttpStatus.UNAUTHORIZED);
       await refresh(refreshToken).expect(HttpStatus.OK);
     });
@@ -310,7 +326,7 @@ describe('Accounts (e2e)', () => {
       await request(app.getHttpServer())
         .post('/auth/logout')
         .set('Authorization', `Bearer ${accessToken}`)
-        .send({ refreshToken })
+        .set('Cookie', refreshCookie(refreshToken))
         .expect(HttpStatus.NO_CONTENT);
 
       await me(accessToken).expect(HttpStatus.OK);
@@ -666,10 +682,10 @@ describe('Accounts (e2e)', () => {
         .send({ token, password: NEW_PASSWORD })
         .expect(HttpStatus.NO_CONTENT);
 
-      for (const held of [refreshToken, other.body.refreshToken]) {
+      for (const held of [refreshToken, refreshTokenOf(other) as string]) {
         await request(app.getHttpServer())
           .post('/auth/refresh')
-          .send({ refreshToken: held })
+          .set('Cookie', refreshCookie(held))
           .expect(HttpStatus.UNAUTHORIZED);
       }
     });
@@ -739,8 +755,10 @@ describe('Accounts (e2e)', () => {
       request(app.getHttpServer())
         .post('/auth/login')
         .send({ email, password });
-    const refresh = (refreshToken: string) =>
-      request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
+    const refresh = (refreshToken: string | undefined) =>
+      request(app.getHttpServer())
+        .post('/auth/refresh')
+        .set('Cookie', refreshCookie(refreshToken ?? ''));
     const changePassword = (accessToken: string, body: object) =>
       request(app.getHttpServer())
         .put('/me/password')
@@ -767,16 +785,16 @@ describe('Accounts (e2e)', () => {
 
       expect(response.body).toEqual({
         accessToken: expect.any(String),
-        refreshToken: expect.any(String),
         expiresIn: 900,
       });
+      expect(refreshTokenOf(response)).toEqual(expect.any(String));
       await login('alan@example.com', NEW_PASSWORD).expect(HttpStatus.OK);
       await login('alan@example.com', TEST_PASSWORD).expect(
         HttpStatus.UNAUTHORIZED,
       );
       await refresh(refreshToken).expect(HttpStatus.UNAUTHORIZED);
-      await refresh(laptop.body.refreshToken).expect(HttpStatus.UNAUTHORIZED);
-      await refresh(response.body.refreshToken).expect(HttpStatus.OK);
+      await refresh(refreshTokenOf(laptop)).expect(HttpStatus.UNAUTHORIZED);
+      await refresh(refreshTokenOf(response)).expect(HttpStatus.OK);
     });
 
     it('AUTH-03 answers 400 to a new password outside 8 to 128 characters and keeps the password', async () => {

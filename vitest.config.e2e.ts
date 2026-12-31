@@ -18,6 +18,8 @@ export default defineConfig({
       MAIL_FROM: 'fakeSpotify <no-reply@fakespotify.local>',
     },
     include: ['**/*.e2e-spec.ts'],
+    // The front-end (`web/`) has its own Vitest and Playwright.
+    exclude: ['**/node_modules/**', 'web/**'],
     // The e2e files share one database and clear it after each test: run them one at a time.
     fileParallelism: false,
   },

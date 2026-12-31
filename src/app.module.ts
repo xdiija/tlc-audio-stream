@@ -31,6 +31,7 @@ import { createMailOptions } from './mail/mail.config.js';
 import { PrismaEmailTokenStore } from './persistence/auth-store/prisma-email-token.store.js';
 import { PrismaResetCodeStore } from './persistence/auth-store/prisma-reset-code.store.js';
 import { PrismaRefreshTokenStore } from './persistence/auth-store/prisma-refresh-token.store.js';
+import { RefreshCookie } from './http/rest/auth/refresh-cookie.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
 import { UserRepository } from './persistence/repository/user.repository.js';
 import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
@@ -88,6 +89,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     { provide: YoutubeSource, useClass: YtDlpYoutubeSource },
     UserRepository,
     PrismaRefreshTokenStore,
+    RefreshCookie,
     PrismaEmailTokenStore,
     PrismaResetCodeStore,
     AccountMailer,

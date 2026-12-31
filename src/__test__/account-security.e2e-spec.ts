@@ -5,6 +5,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
 import { AppModule } from '@src/app.module.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
+import { refreshCookie, refreshTokenOf } from '@src/__test__/support/auth.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
 import { MEDIA_DISK } from '@src/persistence/storage/storage.config.js';
@@ -123,11 +124,11 @@ describe('Account security (e2e)', () => {
     await call('post', '/auth/login', {
       body: { email: 'a@example.com', password: PASSWORD_B },
     });
-    const loginA = (
+    const loginA = refreshTokenOf(
       await call('post', '/auth/login', {
         body: { email: 'a@example.com', password: PASSWORD_A },
-      })
-    ).body;
+      }),
+    ) as string;
     await call('get', '/me', { token: a.accessToken });
     const verifyMail = await mailTo('a@example.com', 'Confirme seu e-mail');
     await call('post', '/auth/verify-email', {
@@ -138,17 +139,17 @@ describe('Account security (e2e)', () => {
     await call('post', '/auth/verify-email', { body: { token: 'nope' } });
     await call('post', '/auth/verify-email/resend', { token: a.accessToken });
     await call('post', '/auth/verify-email/resend', { token: b.accessToken });
-    const refreshed = (
-      await call('post', '/auth/refresh', {
-        body: { refreshToken: loginA.refreshToken },
-      })
-    ).body;
-    await call('post', '/auth/refresh', {
-      body: { refreshToken: loginA.refreshToken },
+    const refreshedResponse = await call('post', '/auth/refresh', {
+      cookie: refreshCookie(loginA),
     });
+    const refreshed = {
+      accessToken: refreshedResponse.body.accessToken as string,
+      refreshToken: refreshTokenOf(refreshedResponse) as string,
+    };
+    await call('post', '/auth/refresh', { cookie: refreshCookie(loginA) });
     await call('post', '/auth/logout', {
       token: refreshed.accessToken,
-      body: { refreshToken: refreshed.refreshToken },
+      cookie: refreshCookie(refreshed.refreshToken),
     });
     await call('put', '/me/password', {
       token: a.accessToken,
@@ -211,11 +212,13 @@ describe('Account security (e2e)', () => {
         body: { email: 'a@example.com', password: PASSWORD_A, name: 'A' },
       })
     ).body;
-    const b = (
-      await call('post', '/auth/signup', {
-        body: { email: 'b@example.com', password: PASSWORD_B, name: 'B' },
-      })
-    ).body;
+    const bResponse = await call('post', '/auth/signup', {
+      body: { email: 'b@example.com', password: PASSWORD_B, name: 'B' },
+    });
+    const b = {
+      ...bResponse.body,
+      refreshToken: refreshTokenOf(bResponse) as string,
+    };
     const bBefore = await prisma.user.findUnique({ where: { id: b.user.id } });
 
     const me = await call('get', '/me', { token: a.accessToken });
@@ -235,7 +238,8 @@ describe('Account security (e2e)', () => {
     // B's own refresh token, sent with A's access token: answered like an unknown one, left alone.
     await call('post', '/auth/logout', {
       token: a.accessToken,
-      body: { userId: b.user.id, refreshToken: b.refreshToken },
+      body: { userId: b.user.id },
+      cookie: refreshCookie(b.refreshToken),
     }).then((r) => expect(r.status).toBe(HttpStatus.NO_CONTENT));
     await call('delete', '/me', {
       token: a.accessToken,
@@ -251,7 +255,7 @@ describe('Account security (e2e)', () => {
     );
     expect(mailbox.filter({ to: 'b@example.com' })).toHaveLength(1);
     await call('post', '/auth/refresh', {
-      body: { refreshToken: b.refreshToken },
+      cookie: refreshCookie(b.refreshToken),
     }).then((r) => expect(r.status).toBe(HttpStatus.OK));
     await call('post', '/auth/login', {
       body: { email: 'b@example.com', password: PASSWORD_B },
