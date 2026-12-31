@@ -105,6 +105,23 @@ export class TrackEntity extends BaseEntity {
 
   static readonly PROVISIONAL_ARTIST = 'YouTube';
 
+  /**
+   * A title or channel name from YouTube, trimmed and cut to 200 characters; `undefined` when it
+   * is blank or not a string, so the provisional value stays (IMP-04).
+   */
+  static videoText(value: unknown): string | undefined {
+    if (typeof value !== 'string') {
+      return undefined;
+    }
+    let text = value.trim().slice(0, TrackEntity.MAX_TEXT_LENGTH);
+    // Never keep half of a surrogate pair cut by the slice.
+    if (/[\uD800-\uDBFF]$/.test(text)) {
+      text = text.slice(0, -1);
+    }
+    text = text.trim();
+    return text === '' ? undefined : text;
+  }
+
   static provisionalTitle(videoId: string): string {
     return `YouTube ${videoId}`;
   }

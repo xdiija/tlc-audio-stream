@@ -87,6 +87,24 @@ export class TrackRepository {
     }
   }
 
+  /** Sets the title and artist the video's metadata gave, while the track is still importing. */
+  async applyMetadata(
+    id: string,
+    fields: { title?: string; artist?: string },
+  ): Promise<void> {
+    if (fields.title === undefined && fields.artist === undefined) {
+      return;
+    }
+    try {
+      await this.model.updateMany({
+        where: { id, status: 'importing' },
+        data: { ...fields, updatedAt: new Date() },
+      });
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
   /** Records the key an import writes to; `false` when the track is no longer importing. */
   async setPendingKey(id: string, key: string): Promise<boolean> {
     try {

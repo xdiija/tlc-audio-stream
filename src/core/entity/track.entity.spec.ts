@@ -114,3 +114,77 @@ describe('TrackEntity.downloadFileName', () => {
     );
   });
 });
+
+describe('TrackEntity.createImport', () => {
+  const OWNER = '00000000-0000-4000-8000-000000000001';
+  const VIDEO = 'jNQXAC9IVRw';
+
+  it('IMP-12 gives an omitted title and artist their provisional values', () => {
+    const track = TrackEntity.createImport({ ownerId: OWNER, videoId: VIDEO });
+
+    expect(track.getTitle()).toBe('YouTube jNQXAC9IVRw');
+    expect(track.getArtist()).toBe('YouTube');
+    expect(track.getStatus()).toBe('importing');
+    expect(track.getFailureReason()).toBeNull();
+    expect(track.isReady()).toBe(false);
+  });
+
+  it('IMP-03 keeps a title and artist the user sent, trimmed as an upload’s', () => {
+    const track = TrackEntity.createImport({
+      ownerId: OWNER,
+      videoId: VIDEO,
+      title: '  Zoo  ',
+      artist: ' Jawed ',
+    });
+
+    expect(track.getTitle()).toBe('Zoo');
+    expect(track.getArtist()).toBe('Jawed');
+  });
+
+  it.each([
+    ['blank', '   ', 'title and artist are required.'],
+    ['null', null, 'title and artist are required.'],
+    [
+      'over 200 characters',
+      'a'.repeat(201),
+      'title and artist must be single strings of at most 200 characters.',
+    ],
+    [
+      'not a string',
+      ['a', 'b'],
+      'title and artist must be single strings of at most 200 characters.',
+    ],
+  ])('IMP-03 rejects a %s title the user sent', (_name, title, message) => {
+    expect(() =>
+      TrackEntity.createImport({ ownerId: OWNER, videoId: VIDEO, title }),
+    ).toThrow(new InvalidTrackException(message));
+  });
+});
+
+describe('TrackEntity.videoText', () => {
+  it('IMP-04 trims the video’s text', () => {
+    expect(TrackEntity.videoText('  Me at the zoo \n')).toBe('Me at the zoo');
+  });
+
+  it('IMP-04 cuts the video’s text to 200 characters', () => {
+    expect(TrackEntity.videoText('x'.repeat(250))).toBe('x'.repeat(200));
+  });
+
+  it('IMP-04 never keeps half of a character cut at 200', () => {
+    const text = TrackEntity.videoText(`${'x'.repeat(199)}😀tail`);
+
+    expect(text).toBe('x'.repeat(199));
+  });
+
+  it.each([
+    ['blank', '   '],
+    ['empty', ''],
+    ['missing', undefined],
+    ['not a string', 42],
+  ])(
+    'IMP-04 gives nothing for a %s value, so the provisional one stays',
+    (_name, value) => {
+      expect(TrackEntity.videoText(value)).toBeUndefined();
+    },
+  );
+});

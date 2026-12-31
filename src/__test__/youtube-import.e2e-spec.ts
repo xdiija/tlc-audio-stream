@@ -328,4 +328,129 @@ describe('YouTube import (e2e)', () => {
       expect(youtube.calls).toEqual([]);
     });
   });
+
+  describe('title and artist', () => {
+    it('IMP-12 answers the 202 with the provisional title and artist when both are omitted', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+
+      const response = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      expect(response.body.title).toBe(`YouTube ${VIDEO}`);
+      expect(response.body.artist).toBe('YouTube');
+    });
+
+    it('IMP-12 gives only the omitted field its provisional value', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+
+      const response = await startImport(a.api, { title: 'My zoo' }).expect(
+        HttpStatus.ACCEPTED,
+      );
+
+      expect(response.body.title).toBe('My zoo');
+      expect(response.body.artist).toBe('YouTube');
+    });
+
+    it('IMP-04 replaces the omitted fields with the video’s title and channel once its metadata arrives', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, {
+        hold: true,
+        info: { title: '  Me at the zoo  ', channel: ' jawed ' },
+      });
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      // Still importing (held before the audio), with the metadata already applied.
+      await vi.waitFor(async () => {
+        const detail = await a.api.get(`/tracks/${started.body.id}`);
+        expect(detail.body).toEqual(
+          expect.objectContaining({
+            status: 'importing',
+            title: 'Me at the zoo',
+            artist: 'jawed',
+          }),
+        );
+      });
+      youtube.release(VIDEO);
+      const track = await settled(a.api, started.body.id);
+      expect(track.status).toBe('ready');
+      expect(track.title).toBe('Me at the zoo');
+      expect(track.artist).toBe('jawed');
+    });
+
+    it('IMP-04 cuts the video’s title to 200 characters', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { info: { title: 'T'.repeat(300) } });
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      const track = await settled(a.api, started.body.id);
+
+      expect(track.title).toBe('T'.repeat(200));
+    });
+
+    it('IMP-04 keeps the provisional values when the video’s are blank', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { info: { title: '   ', channel: '' } });
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      const track = await settled(a.api, started.body.id);
+
+      expect(track.title).toBe(`YouTube ${VIDEO}`);
+      expect(track.artist).toBe('YouTube');
+    });
+
+    it('IMP-04 IMP-03 never replaces a title or artist the user sent', async () => {
+      const a = await signedInUser(app);
+      const started = await startImport(a.api, {
+        title: 'My zoo',
+        artist: 'Me',
+      }).expect(HttpStatus.ACCEPTED);
+
+      const track = await settled(a.api, started.body.id);
+
+      expect(track.status).toBe('ready');
+      expect(track.title).toBe('My zoo');
+      expect(track.artist).toBe('Me');
+    });
+
+    it('IMP-04 replaces only the omitted field', async () => {
+      const a = await signedInUser(app);
+      const started = await startImport(a.api, { artist: 'Me' }).expect(
+        HttpStatus.ACCEPTED,
+      );
+
+      const track = await settled(a.api, started.body.id);
+
+      expect(track.title).toBe('Me at the zoo');
+      expect(track.artist).toBe('Me');
+    });
+
+    it.each([
+      ['a blank title', { title: '  ' }, 'title and artist are required.'],
+      ['a null artist', { artist: null }, 'title and artist are required.'],
+      [
+        'a title over 200 characters',
+        { title: 'a'.repeat(201) },
+        'title and artist must be single strings of at most 200 characters.',
+      ],
+      [
+        'an artist that is not a string',
+        { artist: 7 },
+        'title and artist must be single strings of at most 200 characters.',
+      ],
+    ])(
+      'IMP-03 answers 400 for %s before contacting YouTube',
+      async (_name, fields, message) => {
+        const a = await signedInUser(app);
+
+        const response = await startImport(a.api, fields).expect(
+          HttpStatus.BAD_REQUEST,
+        );
+
+        expect(response.body.message).toBe(message);
+        expect(await prisma.track.count()).toBe(0);
+        expect(youtube.calls).toEqual([]);
+      },
+    );
+  });
 });

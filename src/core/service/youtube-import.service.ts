@@ -62,7 +62,10 @@ export class YoutubeImportService implements OnModuleDestroy {
 
     const controller = new AbortController();
     this.jobs.set(track.getId(), { ownerId, controller });
-    void this.run(track, videoId, controller.signal);
+    void this.run(track, videoId, controller.signal, {
+      title: body.title === undefined,
+      artist: body.artist === undefined,
+    });
     return track;
   }
 
@@ -78,12 +81,20 @@ export class YoutubeImportService implements OnModuleDestroy {
     track: TrackEntity,
     videoId: string,
     signal: AbortSignal,
+    /** The fields the user omitted: only these take the video's values (IMP-04). */
+    omitted: { title: boolean; artist: boolean },
   ): Promise<void> {
     const id = track.getId();
     const ownerId = track.getOwnerId();
     let key: string | undefined;
     try {
-      await this.youtubeSource.fetchInfo(videoId, signal);
+      const info = await this.youtubeSource.fetchInfo(videoId, signal);
+      await this.trackRepository.applyMetadata(id, {
+        title: omitted.title ? TrackEntity.videoText(info.title) : undefined,
+        artist: omitted.artist
+          ? TrackEntity.videoText(info.channel)
+          : undefined,
+      });
 
       key = `audio/${randomUUID()}.mp3`;
       if (!(await this.trackRepository.setPendingKey(id, key))) {
