@@ -9,7 +9,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { loginSchema, type LoginForm } from '@/forms/rules';
-import { session } from '@/session/session';
+import { session, withCookieLock } from '@/session/session';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -18,9 +18,9 @@ export function LoginPage() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
-    const { data, error: body, response } = await api.POST('/auth/login', {
-      body: values,
-    });
+    const { data, error: body, response } = await withCookieLock(() =>
+      api.POST('/auth/login', { body: values }),
+    );
     if (!data) {
       setError(apiError('POST /auth/login', response.status, body));
       return;

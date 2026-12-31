@@ -17,7 +17,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Gate also runs: `yarn test:e2e` (the account e2e files whose `refreshToken` reads move to the cookie)
 - [x] **S2** Resto do contrato do cookie e o logout no front - COOK-02, COOK-04, COOK-05, COOK-06, SESS-05
   Where: `auth.controller.ts` (`logout`, `refresh` errors), `me.controller.ts` (`deleteAccount`), `web/src/session/end-session.ts`, the header's "Sair"
-- [ ] **S3** Sessão robusta: renovar no 401 e repetir, trava entre abas, token só em memória, logout que alcança as outras abas - SESS-02, SESS-03, SESS-04, SESS-06
+- [x] **S3** Sessão robusta: renovar no 401 e repetir, trava entre abas, token só em memória, logout que alcança as outras abas - SESS-02, SESS-03, SESS-04, SESS-06
   Where: `web/src/api/client.ts` (middleware, clone and replay), `web/src/session/session.ts` (`withCookieLock`, three-state `refresh`), `web/src/session/broadcast.ts`, `web/e2e/session.spec.ts`
 - [ ] **S4** Biblioteca: lista, "Carregar mais", vazia, carregando e erro, o aviso de e-mail não verificado, os guardas de rota e a mensagem genérica - LIB-01, LIB-02, LIB-03, LIB-04, LIB-10, ACC-14, UI-01
   Where: `web/src/library/` (`useTracks`, `cache.ts` `flattenPages`, `format.ts`), `web/src/api/messages.ts`, route `beforeLoad`
