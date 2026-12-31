@@ -1,5 +1,12 @@
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_URL_LENGTH = 2048;
+const WATCH_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+]);
+const SHORTS_HOSTS = new Set(['youtube.com', 'www.youtube.com']);
 
 /**
  * The id of the single YouTube video `url` names, or `undefined` for anything else (IMP-05,
@@ -18,12 +25,21 @@ export function parseYoutubeVideoId(url: unknown): string | undefined {
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     return undefined;
   }
-  const host = parsed.hostname.toLowerCase();
-  if (host === 'www.youtube.com' && parsed.pathname === '/watch') {
-    const ids = parsed.searchParams.getAll('v');
-    return ids.length === 1 && VIDEO_ID.test(ids[0]) ? ids[0] : undefined;
+  if (parsed.username || parsed.password || parsed.port) {
+    return undefined;
   }
-  return undefined;
+  const host = parsed.hostname.toLowerCase();
+  let id: string | undefined;
+  if (WATCH_HOSTS.has(host) && parsed.pathname === '/watch') {
+    // `list`, `t`, `si` and the like are ignored: only the video `v` is imported.
+    const ids = parsed.searchParams.getAll('v');
+    id = ids.length === 1 ? ids[0] : undefined;
+  } else if (SHORTS_HOSTS.has(host)) {
+    id = /^\/shorts\/([^/]+)$/.exec(parsed.pathname)?.[1];
+  } else if (host === 'youtu.be') {
+    id = /^\/([^/]+)$/.exec(parsed.pathname)?.[1];
+  }
+  return id !== undefined && VIDEO_ID.test(id) ? id : undefined;
 }
 
 /** The only URL the YouTube source is given: built here from a checked id. */

@@ -23,7 +23,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - The three `toEqual` assertions gain `status: 'ready', failureReason: null` (review R1). AGENTS.md documents the new track shape.
 
   Gate also runs: `yarn vitest run --config ./vitest.config.e2e.ts src/__test__/track-upload.e2e-spec.ts src/__test__/user-library.e2e-spec.ts --reporter=verbose`
-- [ ] **S2** Only a YouTube video link is accepted, only from a verified user - IMP-05, IMP-06, IMP-07
+- [x] **S2** Only a YouTube video link is accepted, only from a verified user - IMP-05, IMP-06, IMP-07
   Where: the rest of `parseYoutubeVideoId` (unit table). The e2e test checks that the fake source received no call.
 - [ ] **S3** Title and artist from the request, or the provisional ones replaced by the video's - IMP-03, IMP-04, IMP-12
   Where: `TrackEntity.videoText`, `TrackRepository.applyMetadata`, `run` step 3.

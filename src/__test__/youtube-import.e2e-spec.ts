@@ -3,7 +3,7 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getStorageToken } from '@nestjs/throttler';
-import { signedInUser } from '@src/__test__/support/auth.js';
+import { signedInUser, signUp } from '@src/__test__/support/auth.js';
 import { ResettableThrottlerStorage } from '@src/__test__/support/throttler.js';
 import {
   FakeYoutubeSource,
@@ -217,6 +217,115 @@ describe('YouTube import (e2e)', () => {
       expect(track.status).toBe('failed');
       expect(track.duration).toBeNull();
       expect(track.audio).toBeNull();
+    });
+  });
+
+  describe('links and access', () => {
+    it.each([
+      `https://youtu.be/${VIDEO}`,
+      `https://www.youtube.com/shorts/${VIDEO}`,
+      `https://music.youtube.com/watch?v=${VIDEO}`,
+      `https://m.youtube.com/watch?v=${VIDEO}`,
+      `http://youtube.com/watch?v=${VIDEO}`,
+    ])('IMP-05 imports %s as the same video', async (url) => {
+      const a = await signedInUser(app);
+
+      const response = await a.api
+        .post('/tracks/import')
+        .send({ url })
+        .expect(HttpStatus.ACCEPTED);
+
+      const row = await prisma.track.findUnique({
+        where: { id: response.body.id },
+      });
+      expect(row?.sourceVideoId).toBe(VIDEO);
+      await settled(a.api, response.body.id);
+      expect(youtube.calls).toContainEqual({
+        method: 'fetchInfo',
+        videoId: VIDEO,
+      });
+    });
+
+    it('IMP-05 imports only video v of a watch link with a playlist', async () => {
+      const a = await signedInUser(app);
+
+      const response = await a.api
+        .post('/tracks/import')
+        .send({ url: `${WATCH_URL}&list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI` })
+        .expect(HttpStatus.ACCEPTED);
+      await settled(a.api, response.body.id);
+
+      expect(await prisma.track.count()).toBe(1);
+      expect(new Set(youtube.calls.map((call) => call.videoId))).toEqual(
+        new Set([VIDEO]),
+      );
+    });
+
+    it.each([
+      ['no url', {}],
+      ['a url that is not a string', { url: 42 }],
+      ['another host', { url: `https://vimeo.com/watch?v=${VIDEO}` }],
+      [
+        'an internal address',
+        { url: `http://localhost:9000/watch?v=${VIDEO}` },
+      ],
+      [
+        'a playlist',
+        {
+          url: 'https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI',
+        },
+      ],
+      ['a channel', { url: 'https://www.youtube.com/@LofiGirl' }],
+      ['the home page', { url: 'https://www.youtube.com/' }],
+    ])(
+      'IMP-06 N3 answers 400 for %s, creates no track and never calls YouTube',
+      async (_name, body) => {
+        const a = await signedInUser(app);
+
+        const response = await a.api
+          .post('/tracks/import')
+          .send(body)
+          .expect(HttpStatus.BAD_REQUEST);
+
+        expect(response.body.message).toBe('Invalid YouTube URL.');
+        expect(await prisma.track.count()).toBe(0);
+        expect(youtube.calls).toEqual([]);
+      },
+    );
+
+    it('IMP-06 answers 400 for a request with no body', async () => {
+      const a = await signedInUser(app);
+
+      const response = await a.api
+        .post('/tracks/import')
+        .expect(HttpStatus.BAD_REQUEST);
+
+      expect(response.body.message).toBe('Invalid YouTube URL.');
+      expect(youtube.calls).toEqual([]);
+    });
+
+    it('IMP-07 answers 403 email_unverified to a user whose email is not verified', async () => {
+      const { accessToken } = await signUp(app);
+
+      const response = await request(app.getHttpServer())
+        .post('/tracks/import')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ url: WATCH_URL })
+        .expect(HttpStatus.FORBIDDEN);
+
+      expect(response.body.errorCode).toBe('email_unverified');
+      expect(await prisma.track.count()).toBe(0);
+      expect(youtube.calls).toEqual([]);
+    });
+
+    it('IMP-07 answers 401 without an access token', async () => {
+      await request(app.getHttpServer())
+        .post('/tracks/import')
+        .send({ url: WATCH_URL })
+        .expect(HttpStatus.UNAUTHORIZED);
+
+      expect(await prisma.track.count()).toBe(0);
+      expect(youtube.calls).toEqual([]);
     });
   });
 });
