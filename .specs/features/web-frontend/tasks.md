@@ -27,7 +27,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Where: `/forgot-password`, `/reset-password`; `web/e2e/accounts.spec.ts` reads the code and the link from Mailpit
 - [x] **S7** Página da conta: trocar a senha e apagar a conta - ACC-11, ACC-12, ACC-13
   Where: `/account`, `ConfirmDialog`
-- [ ] **S8** Upload - UP-01, UP-02, UP-03, UP-04
+- [x] **S8** Upload - UP-01, UP-02, UP-03, UP-04
   Where: `web/src/library/upload-form.tsx`, `cache.ts` insert, `messages.ts` (`POST /tracks` keyed by message)
 - [ ] **S9** Status, polling, download e exclusão - LIB-05, LIB-06, LIB-07, LIB-08
   Where: `web/src/library/status.ts`, `cache.ts` delete and invalidate, `ConfirmDialog` for tracks

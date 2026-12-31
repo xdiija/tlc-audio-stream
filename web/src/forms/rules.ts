@@ -44,3 +44,30 @@ export const changePasswordSchema = z.object({
   newPassword: password,
 });
 export type ChangePasswordForm = z.infer<typeof changePasswordSchema>;
+
+export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
+
+/** Title and artist as the API checks them (`TrackEntity`): trimmed, 1..200 characters (UP-02). */
+const text = (blank: string, long: string) =>
+  z.string().trim().min(1, blank).max(200, long);
+
+export const TITLE_RULES = {
+  blank: 'Informe o título.',
+  long: 'O título pode ter até 200 caracteres.',
+};
+export const ARTIST_RULES = {
+  blank: 'Informe o artista.',
+  long: 'O artista pode ter até 200 caracteres.',
+};
+
+export const uploadSchema = z.object({
+  audio: z
+    .instanceof(File, { message: 'Escolha um arquivo MP3.' })
+    .refine(
+      (file) => file.size <= MAX_AUDIO_BYTES,
+      'O arquivo passa de 50 MB.',
+    ),
+  title: text(TITLE_RULES.blank, TITLE_RULES.long),
+  artist: text(ARTIST_RULES.blank, ARTIST_RULES.long),
+});
+export type UploadForm = z.infer<typeof uploadSchema>;

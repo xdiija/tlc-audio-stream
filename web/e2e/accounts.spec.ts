@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { createAccount, mailText, signIn } from './support';
+import {
+  askReset,
+  createAccount,
+  mailText,
+  resendVerification,
+  signIn,
+} from './support';
 
 const NEW_PASSWORD = 'outra senha bem longa';
 const library = 'Sua biblioteca';
@@ -17,7 +23,19 @@ test('ACC-09 resets the password with the emailed code in the browser that asked
       'Se houver uma conta com este e-mail, enviamos um link e um código.',
     ),
   ).toBeVisible();
-  const text = await mailText(request, email, 'Redefina sua senha');
+  // Asking again from the page keeps the transaction cookie in this browser.
+  const text = await mailText(request, email, 'Redefina sua senha', () =>
+    page.evaluate(
+      (address) =>
+        fetch('http://localhost:3000/auth/password/forgot', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: address }),
+        }),
+      email,
+    ),
+  );
   const code = /é (\d{6})/.exec(text)?.[1] as string;
 
   await page.getByLabel('Código').fill(code);
@@ -36,10 +54,10 @@ test('ACC-10 resets the password from the emailed link', async ({
   request,
 }) => {
   const { email } = await createAccount(request);
-  await request.post('http://localhost:3000/auth/password/forgot', {
-    data: { email },
-  });
-  const text = await mailText(request, email, 'Redefina sua senha');
+  await askReset(request, email);
+  const text = await mailText(request, email, 'Redefina sua senha', () =>
+    askReset(request, email),
+  );
   const link = /(http:\/\/localhost:5173\/reset-password\?token=\S+)/.exec(
     text,
   )?.[1] as string;
@@ -59,8 +77,11 @@ test('ACC-06 the emailed verification link confirms the email in the browser', a
   page,
   request,
 }) => {
-  const { email } = await createAccount(request);
-  const text = await mailText(request, email, 'Confirme seu e-mail');
+  const account = await createAccount(request);
+  const { email } = account;
+  const text = await mailText(request, email, 'Confirme seu e-mail', () =>
+    resendVerification(request, account),
+  );
   const link = /(http:\/\/localhost:5173\/verify-email\?token=\S+)/.exec(
     text,
   )?.[1] as string;

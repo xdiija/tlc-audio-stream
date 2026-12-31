@@ -35,3 +35,19 @@ export function nextPage(
     ? last.page + 1
     : undefined;
 }
+
+/** UP-01, IMPW-01: the track the API returned goes on top, and the total grows by one. */
+export function insertTrack(
+  data: InfiniteData<TrackPage> | undefined,
+  track: Track,
+): InfiniteData<TrackPage> | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page, index) => ({
+      ...page,
+      items: index === 0 ? [track, ...page.items] : page.items,
+      total: page.total + 1,
+    })),
+  };
+}

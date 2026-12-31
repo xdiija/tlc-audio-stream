@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { flattenPages } from '@/library/cache';
 import { formatDuration } from '@/library/format';
 import { trackStatus } from '@/library/status';
+import { UploadTrackForm } from '@/library/upload-form';
 import { useTracks } from '@/library/use-tracks';
 import { useMe } from '@/session/use-me';
 import { VerificationBanner } from '@/session/verification-banner';
@@ -17,6 +18,7 @@ export function LibraryPage() {
     <main className="mx-auto grid max-w-4xl gap-4 p-4">
       <h1 className="text-2xl font-semibold">Sua biblioteca</h1>
       {me.data && !verified && <VerificationBanner />}
+      {verified && <UploadTrackForm />}
       {verified && tracks.isPending && (
         <p role="status" className="text-muted-foreground">
           Carregando…
