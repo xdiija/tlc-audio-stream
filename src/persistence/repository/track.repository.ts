@@ -201,6 +201,35 @@ export class TrackRepository {
     }
   }
 
+  /**
+   * Fails every import still `importing` more than `minutes` after it was created, and returns
+   * the keys they were writing to. One statement; the `FOR UPDATE` makes it wait for a
+   * `completeImport` in flight, which then wins.
+   */
+  async failStaleImports(minutes: number): Promise<string[]> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        { pendingAudioKey: string | null }[]
+      >`
+        WITH stale AS (
+          SELECT id, "pendingAudioKey" FROM "Track"
+          WHERE status = 'importing'
+            AND "createdAt" < (now() AT TIME ZONE 'UTC') - make_interval(mins => ${minutes}::int)
+          FOR UPDATE
+        )
+        UPDATE "Track" AS t
+        SET status = 'failed', "failureReason" = 'source_error', "pendingAudioKey" = NULL,
+            "updatedAt" = now() AT TIME ZONE 'UTC'
+        FROM stale WHERE t.id = stale.id
+        RETURNING stale."pendingAudioKey"`;
+      return rows.flatMap((row) =>
+        row.pendingAudioKey ? [row.pendingAudioKey] : [],
+      );
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
   /** The track, only when it belongs to `ownerId`: another user's is not loaded at all (N1). */
   async findForOwner(
     id: string,

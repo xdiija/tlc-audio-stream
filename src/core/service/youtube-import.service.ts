@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import {
   TrackEntity,
@@ -6,6 +7,8 @@ import {
 } from '@src/core/entity/track.entity.js';
 import { parseYoutubeVideoId } from '@src/core/entity/youtube-video.js';
 import { InvalidYoutubeUrlException } from '@src/core/exception/invalid-youtube-url.exception.js';
+import { YoutubeSourceException } from '@src/core/exception/youtube-source.exception.js';
+import { detectMp3 } from '@src/core/entity/mp3.js';
 import { YoutubeVideoUnavailableException } from '@src/core/exception/youtube-video-unavailable.exception.js';
 import { YoutubeSource } from '@src/core/port/youtube-source.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
@@ -17,6 +20,57 @@ export interface StartImportBody {
   url?: unknown;
   title?: unknown;
   artist?: unknown;
+}
+
+/** An import's MP3 went past `AudioEntity.MAX_AUDIO_BYTES` (STAT-04). */
+export class Mp3TooLargeError extends Error {
+  constructor() {
+    super('The imported MP3 is over the size limit.');
+  }
+}
+
+/** Longest an import may run before it ends `source_error` (STAT-05). */
+export const IMPORT_TIMEOUT_MS = 10 * 60_000;
+/** An import still `importing` this long after it started has lost its job: the sweep fails it. */
+export const STALE_IMPORT_MINUTES = 11;
+/** Bytes per second of the 128 kbit/s MP3 the source produces: the size estimate (STAT-04). */
+const MP3_BYTES_PER_SECOND = 128_000 / 8;
+
+/**
+ * Passes the bytes on only while they are an MP3 within the size limit: the first 3 must pass
+ * `detectMp3`, and one byte past `maxBytes` throws `Mp3TooLargeError`. Runs in the core, so no
+ * source can make a track ready without it (N4).
+ */
+export async function* mp3Guard(
+  source: AsyncIterable<Uint8Array>,
+  maxBytes = AudioEntity.MAX_AUDIO_BYTES,
+): AsyncIterable<Uint8Array> {
+  let total = 0;
+  let head: Buffer | undefined = Buffer.alloc(0);
+  for await (const chunk of source) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      throw new Mp3TooLargeError();
+    }
+    if (head) {
+      head = Buffer.concat([head, chunk]);
+      if (head.length < 3) {
+        continue;
+      }
+      if (!detectMp3(head)) {
+        throw new YoutubeSourceException('The source did not send an MP3.');
+      }
+      const held = head;
+      head = undefined;
+      yield held;
+      continue;
+    }
+    yield chunk;
+  }
+  if (head) {
+    // Ended before 3 bytes: not an MP3 at all.
+    throw new YoutubeSourceException('The source did not send an MP3.');
+  }
 }
 
 /** Why a job was aborted. `cancelled` and `shutdown` write no status. */
@@ -63,11 +117,36 @@ export class YoutubeImportService implements OnModuleDestroy {
 
     const controller = new AbortController();
     this.jobs.set(track.getId(), { ownerId, controller });
+    const timer = setTimeout(
+      () => controller.abort('timeout' satisfies AbortReason),
+      IMPORT_TIMEOUT_MS,
+    );
+    timer.unref();
     void this.run(track, videoId, controller.signal, {
       title: body.title === undefined,
       artist: body.artist === undefined,
-    });
+    }).finally(() => clearTimeout(timer));
     return track;
+  }
+
+  /**
+   * Fails what is still `importing` 11 minutes after it started: its job ended by the 10-minute
+   * timeout, but the write that should have failed it did not happen (Q19, STAT-05).
+   */
+  @Interval(60_000)
+  async sweepStaleImports(): Promise<void> {
+    try {
+      const keys =
+        await this.trackRepository.failStaleImports(STALE_IMPORT_MINUTES);
+      for (const key of keys) {
+        await this.deleteKey(key);
+      }
+    } catch (error) {
+      this.logger.error(
+        'Could not sweep stale YouTube imports; retrying in a minute',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 
   /** Stops every job, writing no status: the next boot marks them `interrupted`. */
@@ -97,6 +176,14 @@ export class YoutubeImportService implements OnModuleDestroy {
             : 'The video is not public.',
         );
       }
+      // Too long for 50 MB of 128 kbit/s MP3: refused before any download (STAT-04).
+      if (
+        info.durationSeconds !== null &&
+        info.durationSeconds * MP3_BYTES_PER_SECOND >
+          AudioEntity.MAX_AUDIO_BYTES
+      ) {
+        throw new Mp3TooLargeError();
+      }
       await this.trackRepository.applyMetadata(id, {
         title: omitted.title ? TrackEntity.videoText(info.title) : undefined,
         artist: omitted.artist
@@ -110,7 +197,7 @@ export class YoutubeImportService implements OnModuleDestroy {
       }
       const { size } = await this.mediaStorageService.put(
         key,
-        this.youtubeSource.openMp3(videoId, signal),
+        mp3Guard(this.youtubeSource.openMp3(videoId, signal)),
         { signal },
       );
       const duration =
@@ -144,6 +231,9 @@ export class YoutubeImportService implements OnModuleDestroy {
   private reasonFor(error: unknown): TrackFailureReason {
     if (error instanceof YoutubeVideoUnavailableException) {
       return 'unavailable';
+    }
+    if (error instanceof Mp3TooLargeError) {
+      return 'too_large';
     }
     return 'source_error';
   }

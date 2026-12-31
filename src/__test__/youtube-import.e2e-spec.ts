@@ -12,7 +12,11 @@ import {
 import { AppModule } from '@src/app.module.js';
 import { detectMp3 } from '@src/core/entity/mp3.js';
 import { YoutubeVideoUnavailableException } from '@src/core/exception/youtube-video-unavailable.exception.js';
+import { YoutubeSourceException } from '@src/core/exception/youtube-source.exception.js';
 import { YoutubeSource } from '@src/core/port/youtube-source.js';
+import { YoutubeImportService } from '@src/core/service/youtube-import.service.js';
+import fs from 'fs';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { UserRepository } from '@src/persistence/repository/user.repository.js';
@@ -618,6 +622,125 @@ describe('YouTube import (e2e)', () => {
   });
 
   describe('failures', () => {
+    const ID3 = Buffer.from('ID3\x04\x00\x00\x00\x00\x00\x00', 'latin1');
+
+    async function failedTrack(
+      video: Parameters<FakeYoutubeSource['script']>[1],
+    ) {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, video);
+      const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      return settled(a.api, started.body.id);
+    }
+
+    it('STAT-04 fails a video too long for 50 MB as too_large before downloading it', async () => {
+      // 60 minutes of 128 kbit/s MP3 is 57.6 MB.
+      const track = await failedTrack({ info: { durationSeconds: 3600 } });
+
+      expect(track.status).toBe('failed');
+      expect(track.failureReason).toBe('too_large');
+      expect(youtube.calls.map((call) => call.method)).toEqual(['fetchInfo']);
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it('STAT-04 fails an MP3 that turns out over 50 MB as too_large and leaves no file', async () => {
+      const bytes = Buffer.concat([
+        ID3,
+        Buffer.alloc(50 * 1024 * 1024 - ID3.length + 1),
+      ]);
+
+      const track = await failedTrack({ bytes });
+
+      expect(track.status).toBe('failed');
+      expect(track.failureReason).toBe('too_large');
+      expect(disk.keys()).toEqual([]);
+    });
+
+    it.each([
+      [
+        'YouTube cannot be reached',
+        {
+          infoError: new YoutubeSourceException(
+            'ERROR: Unable to download webpage',
+          ),
+        },
+      ],
+      [
+        'the download fails',
+        { mp3Error: new YoutubeSourceException('ffmpeg failed') },
+      ],
+      [
+        'the source throws something unexpected',
+        { mp3Error: new Error('EPIPE') },
+      ],
+      [
+        'the bytes are not an MP3',
+        { bytes: fs.readFileSync('./test/fixtures/sample.jpg') },
+      ],
+      [
+        'the MP3 has no readable duration',
+        { bytes: fs.readFileSync('./test/fixtures/no-duration.mp3') },
+      ],
+    ])(
+      'STAT-05 fails the import as source_error when %s, and leaves no file',
+      async (_name, video) => {
+        const track = await failedTrack(video);
+
+        expect(track.status).toBe('failed');
+        expect(track.failureReason).toBe('source_error');
+        expect(track.audio).toBeNull();
+        expect(disk.keys()).toEqual([]);
+      },
+    );
+
+    it('STAT-05 the sweep fails an import left importing for over 11 minutes, and deletes its file', async () => {
+      const a = await signedInUser(app);
+      const key = `audio/${randomUUID()}.mp3`;
+      await disk.put(key, SHORT_MP3_BYTES, { contentType: 'audio/mpeg' });
+      const now = Date.now();
+      const stale = await prisma.track.create({
+        data: {
+          id: randomUUID(),
+          userId: a.user.id,
+          title: 'Stale',
+          artist: 'YouTube',
+          status: 'importing',
+          sourceVideoId: VIDEO,
+          pendingAudioKey: key,
+          createdAt: new Date(now - 12 * 60_000),
+        },
+      });
+      const recent = await prisma.track.create({
+        data: {
+          id: randomUUID(),
+          userId: a.user.id,
+          title: 'Recent',
+          artist: 'YouTube',
+          status: 'importing',
+          sourceVideoId: 'aaaaaaaaaa1',
+          createdAt: new Date(now - 2 * 60_000),
+        },
+      });
+
+      await module.get(YoutubeImportService).sweepStaleImports();
+
+      const staleRow = await prisma.track.findUnique({
+        where: { id: stale.id },
+      });
+      expect(staleRow).toEqual(
+        expect.objectContaining({
+          status: 'failed',
+          failureReason: 'source_error',
+          pendingAudioKey: null,
+        }),
+      );
+      expect(disk.keys()).toEqual([]);
+      const recentRow = await prisma.track.findUnique({
+        where: { id: recent.id },
+      });
+      expect(recentRow?.status).toBe('importing');
+    });
+
     it.each([
       ['a private video', { info: { unavailable: true } }],
       ['a live stream', { info: { isLive: true, durationSeconds: null } }],

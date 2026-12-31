@@ -36,7 +36,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - `YT_DLP_PATH`/`FFMPEG_PATH` in `.env.example`.
   - The source unit spec runs fake executables (Node scripts in `test/fixtures/bin/`) to cover arguments, the piping, exit codes, abort and the caps.
   - README and AGENTS.md: the server needs `yt-dlp`, `ffmpeg` and Node.
-- [ ] **S6** Too large, source errors, the 10-minute limit and the one-minute sweep - STAT-04, STAT-05
+- [x] **S6** Too large, source errors, the 10-minute limit and the one-minute sweep - STAT-04, STAT-05
   Where:
   - `mp3Guard` (unit), the pre-download size estimate and the timeout.
   - Add `@nestjs/schedule` (`ScheduleModule.forRoot()`), `sweepStaleImports`, `failStaleImports`, `failImport`.

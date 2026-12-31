@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { MailModule } from '@nestjs/mail';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
@@ -41,6 +42,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // The one-minute sweep of stale YouTube imports (YoutubeImportService).
+    ScheduleModule.forRoot(),
     // Attempt limits (src/auth/throttler.config.ts). Imported before AuthenticationModule: the
     // per-IP guard then runs before authentication, so guessed tokens count too.
     ThrottlerModule.forRoot(throttlerOptions),
