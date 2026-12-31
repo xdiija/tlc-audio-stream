@@ -1,6 +1,6 @@
 # youtube-import proofs
 
-**HEAD**: ec83987
+**HEAD**: f1800f4
 **Tree**: clean
 **Shell**: /usr/bin/bash -o pipefail
 **Result**: 28 pass, 0 fail
@@ -41,39 +41,39 @@
 `Run unit` - exit 0
 
 ```
- ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > STAT-05 throws a source error when ffmpeg is not installed 117ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.12 s to 26 with Math.round 8ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.6 s to 27 with Math.round 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-04 rounds a duration of 26.5 s to 27 with Math.round 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 417010 bytes as 408 KB 1ms
- ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1024 bytes as 1 KB 1ms
+ ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1024 bytes as 1 KB 0ms
  ✓ src/core/service/track-management.service.spec.ts > TrackManagementService > TRK-15 stores 1025 bytes as 2 KB 1ms
- ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > STAT-05 stops both programs when the import is aborted 224ms
- ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > start-up > STAT-05 logs an error at start-up when a program cannot run 111ms
- ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > start-up > STAT-05 logs nothing when both programs run 179ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > fetchInfo > STAT-05 stops yt-dlp when the import is aborted 210ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > IMP-02 yields the audio yt-dlp downloads, through ffmpeg 78ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > STAT-03 throws unavailable when yt-dlp fails on the video 70ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > STAT-05 throws a source error when ffmpeg fails 70ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > STAT-05 throws a source error when ffmpeg is not installed 52ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > openMp3 > STAT-05 stops both programs when the import is aborted 222ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > start-up > STAT-05 logs an error at start-up when a program cannot run 68ms
+ ✓ src/youtube/yt-dlp-youtube.source.spec.ts > YtDlpYoutubeSource > start-up > STAT-05 logs nothing when both programs run 113ms
 
  Test Files  14 passed (14)
       Tests  188 passed (188)
-   Start at  08:46:45
-   Duration  5.02s (transform 1.68s, setup 0ms, import 14.07s, tests 4.48s, environment 5ms)
+   Start at  08:54:18
+   Duration  3.05s (transform 1.14s, setup 0ms, import 7.97s, tests 2.58s, environment 4ms)
 ```
 
 `Run e2e` - exit 0
 
 ```
-[Nest] 498933  - 12/31/2026, 8:47:25 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:29 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:29 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:29 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:29 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:30 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:30 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:30 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499036  - 12/31/2026, 8:47:30 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499076  - 12/31/2026, 8:47:33 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499076  - 12/31/2026, 8:47:33 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499076  - 12/31/2026, 8:47:34 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499076  - 12/31/2026, 8:47:34 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
-[Nest] 499286  - 12/31/2026, 8:47:43 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
-[Nest] 499286  - 12/31/2026, 8:47:43 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502832  - 12/31/2026, 8:54:49 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502832  - 12/31/2026, 8:54:50 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 502832  - 12/31/2026, 8:54:50 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502862  - 12/31/2026, 8:54:51 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 502862  - 12/31/2026, 8:54:51 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:54 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:54 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:54 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:54 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:55 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:55 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:55 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 502914  - 12/31/2026, 8:54:55 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
+[Nest] 503067  - 12/31/2026, 8:55:00 AM   ERROR [YtDlpYoutubeSource] yt-dlp cannot run (yt-dlp): every YouTube import will fail with source_error. spawn yt-dlp ENOENT
+[Nest] 503067  - 12/31/2026, 8:55:00 AM   ERROR [YtDlpYoutubeSource] ffmpeg cannot run (ffmpeg): every YouTube import will fail with source_error. spawn ffmpeg ENOENT
 ```
