@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { MailModule } from '@nestjs/mail';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
@@ -15,6 +16,9 @@ import { JwtAuth } from './auth/jwt-auth.provider.js';
 import { throttlerOptions } from './auth/throttler.config.js';
 import { AccountService } from './core/service/account.service.js';
 import { TrackManagementService } from './core/service/track-management.service.js';
+import { YoutubeImportService } from './core/service/youtube-import.service.js';
+import { YoutubeSource } from './core/port/youtube-source.js';
+import { YtDlpYoutubeSource } from './youtube/yt-dlp-youtube.source.js';
 import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MediaController } from './http/rest/controller/media.controller.js';
@@ -38,6 +42,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // The one-minute sweep of stale YouTube imports (YoutubeImportService).
+    ScheduleModule.forRoot(),
     // Attempt limits (src/auth/throttler.config.ts). Imported before AuthenticationModule: the
     // per-IP guard then runs before authentication, so guessed tokens count too.
     ThrottlerModule.forRoot(throttlerOptions),
@@ -77,6 +83,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     TrackRepository,
     AudioMetadataService,
     TrackManagementService,
+    YoutubeImportService,
+    // yt-dlp and ffmpeg (src/youtube); the e2e tests replace it with a fake.
+    { provide: YoutubeSource, useClass: YtDlpYoutubeSource },
     UserRepository,
     PrismaRefreshTokenStore,
     PrismaEmailTokenStore,

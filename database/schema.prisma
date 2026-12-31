@@ -18,8 +18,24 @@ model Track {
   userId    String    @db.Uuid
   User      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   Audio     Audio?
+  /// `importing` until a YouTube import ends; an upload is `ready` at once.
+  status          TrackStatus @default(ready)
+  /// unavailable | too_large | source_error | interrupted; null unless failed.
+  failureReason   String?     @db.VarChar
+  /// The YouTube video id of an imported track; null for an upload.
+  sourceVideoId   String?     @db.VarChar(11)
+  /// The key an import is writing to, until it is ready or failed: found and deleted after a crash.
+  pendingAudioKey String?     @db.VarChar
 
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, status])
+  @@index([userId, sourceVideoId])
+}
+
+enum TrackStatus {
+  importing
+  ready
+  failed
 }
 
 model Audio {

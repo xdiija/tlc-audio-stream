@@ -1,6 +1,6 @@
 # fakeSpotify
 
-API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título e artista, lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar e baixar usam links assinados de 1 hora, que funcionam direto num `<audio src>` ou `<a href>`.
+API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título e artista (ou importa o áudio de um vídeo do YouTube pelo link), lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar e baixar usam links assinados de 1 hora, que funcionam direto num `<audio src>` ou `<a href>`.
 
 Stack: NestJS 12 (ESM), Prisma sobre PostgreSQL, MinIO (S3) via `@nestjs/storage`, `@nestjs/authentication` (senha com scrypt, JWT e refresh tokens), `@nestjs/mail` (SMTP), `@nestjs/throttler`, `music-metadata` para ler a duração do áudio e Vitest nos testes.
 
@@ -16,6 +16,8 @@ yarn prisma migrate deploy  # aplica as migrations
 Troque o `JWT_SECRET` e o `MEDIA_LINK_SECRET` do `.env` pela saída de `openssl rand -base64 32` (cada um com pelo menos 32 caracteres; com menos, a app não sobe). `API_URL` é o endereço da API visto pelo navegador: os links assinados apontam para ele. Trocar o `MEDIA_LINK_SECRET` invalida todos os links já emitidos.
 
 Em desenvolvimento, todo e-mail que a app envia cai no Mailpit: caixa de entrada em http://localhost:8025. Em produção, aponte `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM` para um servidor real (TLS obrigatório fora do localhost).
+
+A importação do YouTube roda o [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) e o `ffmpeg` no servidor, e o Node que roda a API serve de runtime de JavaScript para o `yt-dlp`. Sem eles no `PATH`, aponte `YT_DLP_PATH` e `FFMPEG_PATH` para os executáveis. Se algum não rodar, a app sobe mesmo assim, registra o erro no log e toda importação termina em `source_error`. A app roda numa instância só: ao subir, ela marca como `interrupted` as importações que estavam em andamento (AD-008).
 
 O Docker Hub não distribui mais as imagens do MinIO. `minio/minio:latest` e `minio/mc:latest` precisam já estar em cache na máquina.
 
@@ -71,6 +73,7 @@ Toda rota `/tracks` exige um usuário com o e-mail verificado (senão `403` `ema
 | Rota | Resposta |
 | --- | --- |
 | `POST /tracks` (multipart, abaixo) | `201` com a faixa |
+| `POST /tracks/import` (JSON, abaixo) | `202` com a faixa em `importing` |
 | `GET /tracks?page=1&limit=20` | `200` `{ items, page, limit, total }`: as faixas do usuário, mais novas primeiro. `page` ≥ 1, `limit` de 1 a 100 (padrão 1 e 20); fora disso, `400`. Página além do fim vem com `items: []` |
 | `GET /tracks/:id` | `200` com a faixa |
 | `GET /tracks/:id/stream-url` | `200` `{ url, expiresAt }`: link para tocar, válido por 1 hora |
@@ -86,12 +89,16 @@ Uma faixa, em todas as rotas:
   "artist": "Alguém",
   "duration": 26,
   "audio": { "id": "…", "sizeInKb": 408 },
+  "status": "ready",
+  "failureReason": null,
   "createdAt": "…",
   "updatedAt": "…"
 }
 ```
 
 - `duration` é lida do próprio MP3, em segundos inteiros.
+- `status` é `importing`, `ready` ou `failed`. Uma faixa enviada por upload já nasce `ready`. Enquanto não está `ready`, `duration` e `audio` vêm `null`, e `stream-url` e `download-url` respondem `409` `"Track is not ready."`.
+- `failureReason` vem `null`, a não ser que a faixa tenha falhado: `unavailable` (vídeo privado, removido, com restrição de idade ou de região, ou live), `too_large` (MP3 acima de 50 MB), `source_error` (falha do YouTube, do `yt-dlp` ou do `ffmpeg`, ou mais de 10 minutos de importação) ou `interrupted` (a app reiniciou no meio).
 - Nenhuma resposta traz a chave do arquivo no bucket nem o endereço do MinIO.
 
 #### Envio (`POST /tracks`)
@@ -117,6 +124,31 @@ Erros:
 - `413` para arquivo acima do limite.
 
 Em qualquer rejeição, os arquivos já enviados são apagados do storage.
+
+#### Importação do YouTube (`POST /tracks/import`)
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+     -d '{"url": "https://youtu.be/jNQXAC9IVRw"}' \
+     http://localhost:3000/tracks/import
+```
+
+| Campo | Obrigatório | Regra |
+| --- | --- | --- |
+| `url` | sim | link de um vídeo: `youtube.com/watch?v=`, `m.youtube.com/watch?v=`, `music.youtube.com/watch?v=`, `youtu.be/` ou `youtube.com/shorts/`. Num link com `list`, só o vídeo `v` é importado |
+| `title` | não | as mesmas regras do upload. Sem ele, a faixa começa como `"YouTube <id>"` e passa a ter o título do vídeo quando os metadados chegam |
+| `artist` | não | as mesmas regras do upload. Sem ele, a faixa começa como `"YouTube"` e passa a ter o nome do canal |
+
+A resposta sai na hora, e o áudio é convertido para MP3 (128 kbps) em segundo plano. O front consulta `GET /tracks/:id` até o `status` sair de `importing`.
+
+Erros:
+
+- `400` `"Invalid YouTube URL."` para um link que não é de um vídeo do YouTube (playlist, canal, outro site). Nesse caso a API nem chega a chamar o YouTube.
+- `400` para título ou artista inválido.
+- `409` `"Track already imported."` quando o vídeo já está na biblioteca do usuário (importando ou pronto). Se a faixa anterior falhou ou foi apagada, o vídeo pode ser importado de novo.
+- `429` `"Too many imports in progress."` quando o usuário já tem 3 importações em andamento.
+
+Apagar uma faixa (ou a conta) no meio da importação cancela a importação, e nenhum arquivo fica para trás.
 
 #### Links assinados (`GET /media/<token>`)
 

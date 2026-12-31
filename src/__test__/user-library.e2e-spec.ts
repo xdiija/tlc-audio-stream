@@ -353,6 +353,8 @@ describe('User library (e2e)', () => {
           artist: 'Nobody',
           duration: 1,
           audio: { id: track.getAudio().getId(), sizeInKb: 17 },
+          status: 'ready',
+          failureReason: null,
           createdAt: track.getCreatedAt().toISOString(),
           updatedAt: track.getUpdatedAt().toISOString(),
         },
@@ -370,6 +372,8 @@ describe('User library (e2e)', () => {
         artist: 'Nobody',
         duration: 1,
         audio: { id: expect.any(String), sizeInKb: 17 },
+        status: 'ready',
+        failureReason: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -601,6 +605,8 @@ describe('User library (e2e)', () => {
         artist: 'Nobody',
         duration: 1,
         audio: { id: track.getAudio().getId(), sizeInKb: 17 },
+        status: 'ready',
+        failureReason: null,
         createdAt: track.getCreatedAt().toISOString(),
         updatedAt: track.getUpdatedAt().toISOString(),
       });

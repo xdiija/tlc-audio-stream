@@ -133,6 +133,8 @@ describe('TrackController (e2e)', () => {
           id: expect.stringMatching(/^[0-9a-f-]{36}$/),
           sizeInKb: Math.ceil(SAMPLE_MP3_BYTES / 1024),
         },
+        status: 'ready',
+        failureReason: null,
         createdAt: expect.stringMatching(/^2023-01-01T/),
         updatedAt: expect.stringMatching(/^2023-01-01T/),
       });
