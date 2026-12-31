@@ -66,6 +66,14 @@ Every track has an owner (`Track.userId`, FK to `User`, `ON DELETE CASCADE`). Th
 - `POST /tracks` (multipart: `audio` (MP3, required), `title`, `artist`; a `cover` file from an older client is still accepted as a field and skipped by `fileFilter` before any byte is stored): `duration` is whole seconds (`Math.round`) and `sizeInKb` is `Math.ceil(bytes / 1024)`.
 - Tests: `src/__test__/user-library.e2e-spec.ts` saves tracks straight through `TrackRepository` with their files in the `InMemoryDisk`, follows links with no `Authorization` header, and moves `Date` with `vi.useFakeTimers({ toFake: ['Date'] })` (sign in after setting the clock, and stay within the access token's 15 minutes). `signedInUser()` in `support/auth.ts` returns the agent and the user.
 
+## YouTube import
+
+`POST /tracks/import` (`{ url, title?, artist? }`) answers 202 with the track `importing`. `YoutubeImportService` (`src/core/service/`) then runs the import in this process (AD-008: one instance only) and ends the track `ready` or `failed` with a `failureReason`. The database row is the truth: every write that ends an import is conditional on the row still being `importing` (`TrackRepository.completeImport`, `failImport`), so a delete wins over an import that finishes later.
+
+- `parseYoutubeVideoId` (`src/core/entity/youtube-video.ts`) allow-lists the hosts and paths. The `YoutubeSource` port (`src/core/port/`) takes only the checked id, never a URL.
+- `YtDlpYoutubeSource` (`src/youtube/`) spawns `yt-dlp` piped into `ffmpeg` (128 kbit/s MP3) with no shell and `--ignore-config`. The MP3 streams into MinIO through `MediaStorageService.put`, never to the local disk. `classifyYtDlpError` reads `unavailable` from yt-dlp's error text, and unknown text is `source_error`. `YT_DLP_PATH` and `FFMPEG_PATH` locate the programs, and Node (`process.execPath`) is yt-dlp's JavaScript runtime.
+- Tests never reach YouTube. The e2e tests override `YoutubeSource` with `FakeYoutubeSource` (`src/__test__/support/youtube.ts`: scripted per video id, `hold: true` keeps a job open until `release()`), and wait for a status with `vi.waitFor`. The source's own spec runs the fake executables in `test/fixtures/bin/`.
+
 ## File storage: MinIO
 
 Audio files are stored in MinIO (S3-compatible), never on the local disk, through `@nestjs/storage` (https://docs.nestjs.com/application/file-storage.md). Don't add the AWS SDK.

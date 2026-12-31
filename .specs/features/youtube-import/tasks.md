@@ -29,7 +29,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   Where: `TrackEntity.videoText`, `TrackRepository.applyMetadata`, `run` step 3.
 - [x] **S4** One active import per video and at most 3 in progress per user - IMP-08..11
   Where: `createImport`'s transaction (User `FOR UPDATE`, duplicate, count), with a concurrent double request in e2e. Exceptions mapped in `TrackController`.
-- [ ] **S5** The real source: yt-dlp and ffmpeg, and unavailable videos - STAT-03
+- [x] **S5** The real source: yt-dlp and ffmpeg, and unavailable videos - STAT-03
   Where:
   - `src/youtube/` (`YtDlpYoutubeSource`, `classifyYtDlpError` pinned to the spike's strings, `youtube.config.ts`, the boot `--version` log).
   - Bound to `YoutubeSource` in `AppModule`.

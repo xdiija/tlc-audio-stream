@@ -6,6 +6,7 @@ import {
 } from '@src/core/entity/track.entity.js';
 import { parseYoutubeVideoId } from '@src/core/entity/youtube-video.js';
 import { InvalidYoutubeUrlException } from '@src/core/exception/invalid-youtube-url.exception.js';
+import { YoutubeVideoUnavailableException } from '@src/core/exception/youtube-video-unavailable.exception.js';
 import { YoutubeSource } from '@src/core/port/youtube-source.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
@@ -89,6 +90,13 @@ export class YoutubeImportService implements OnModuleDestroy {
     let key: string | undefined;
     try {
       const info = await this.youtubeSource.fetchInfo(videoId, signal);
+      if (info.unavailable || info.isLive) {
+        throw new YoutubeVideoUnavailableException(
+          info.isLive
+            ? 'The video is a live stream.'
+            : 'The video is not public.',
+        );
+      }
       await this.trackRepository.applyMetadata(id, {
         title: omitted.title ? TrackEntity.videoText(info.title) : undefined,
         artist: omitted.artist
@@ -133,7 +141,10 @@ export class YoutubeImportService implements OnModuleDestroy {
     }
   }
 
-  private reasonFor(_error: unknown): TrackFailureReason {
+  private reasonFor(error: unknown): TrackFailureReason {
+    if (error instanceof YoutubeVideoUnavailableException) {
+      return 'unavailable';
+    }
     return 'source_error';
   }
 

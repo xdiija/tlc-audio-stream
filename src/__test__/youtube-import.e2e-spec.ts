@@ -11,6 +11,7 @@ import {
 } from '@src/__test__/support/youtube.js';
 import { AppModule } from '@src/app.module.js';
 import { detectMp3 } from '@src/core/entity/mp3.js';
+import { YoutubeVideoUnavailableException } from '@src/core/exception/youtube-video-unavailable.exception.js';
 import { YoutubeSource } from '@src/core/port/youtube-source.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
@@ -614,5 +615,41 @@ describe('YouTube import (e2e)', () => {
         }),
       ).toBe(3);
     });
+  });
+
+  describe('failures', () => {
+    it.each([
+      ['a private video', { info: { unavailable: true } }],
+      ['a live stream', { info: { isLive: true, durationSeconds: null } }],
+      [
+        'a removed video',
+        {
+          infoError: new YoutubeVideoUnavailableException(
+            'ERROR: This video is unavailable',
+          ),
+        },
+      ],
+      [
+        'a video refused while downloading',
+        {
+          mp3Error: new YoutubeVideoUnavailableException(
+            'ERROR: Sign in to confirm your age.',
+          ),
+        },
+      ],
+    ])(
+      'STAT-03 ends %s failed with unavailable and no file',
+      async (_name, video) => {
+        const a = await signedInUser(app);
+        youtube.script(VIDEO, video);
+        const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+        const track = await settled(a.api, started.body.id);
+
+        expect(track.status).toBe('failed');
+        expect(track.failureReason).toBe('unavailable');
+        expect(disk.keys()).toEqual([]);
+      },
+    );
   });
 });
