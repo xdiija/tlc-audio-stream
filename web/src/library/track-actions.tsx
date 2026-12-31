@@ -5,19 +5,15 @@ import { GENERIC_ERROR } from '@/api/messages';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { usePlayer } from '@/player/player';
 import { removeTrack, TRACKS_KEY } from './cache';
 import { trackStatus } from './status';
 import type { Track, TrackPage } from './types';
 
-/** The row's download and delete controls (LIB-06, LIB-07, LIB-08). */
-export function TrackActions({
-  track,
-  onDeleted,
-}: {
-  track: Track;
-  onDeleted?: (track: Track) => void;
-}) {
+/** The row's play, download and delete controls (PLAY-01, LIB-06..LIB-09). */
+export function TrackActions({ track }: { track: Track }) {
   const queryClient = useQueryClient();
+  const player = usePlayer();
   const [error, setError] = useState<string | null>(null);
   const { playable } = trackStatus(track);
 
@@ -47,7 +43,8 @@ export function TrackActions({
     queryClient.setQueryData<InfiniteData<TrackPage>>(TRACKS_KEY, (old) =>
       removeTrack(old, track.id),
     );
-    onDeleted?.(track);
+    // LIB-09: the deleted track leaves the player too.
+    if (player.current?.id === track.id) player.stop();
     // The offset pages are read again, so the next "Carregar mais" skips none.
     void queryClient.invalidateQueries({ queryKey: TRACKS_KEY });
     return true;
@@ -55,6 +52,15 @@ export function TrackActions({
 
   return (
     <div className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!playable}
+        aria-label={`Tocar ${track.title}`}
+        onClick={() => void player.play(track)}
+      >
+        Tocar
+      </Button>
       <Button
         variant="ghost"
         size="sm"
