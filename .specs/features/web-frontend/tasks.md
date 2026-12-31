@@ -23,7 +23,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Where: `web/src/library/` (`useTracks`, `cache.ts` `flattenPages`, `format.ts`), `web/src/api/messages.ts`, route `beforeLoad`
 - [x] **S5** Cadastro e verificação do e-mail - ACC-01, ACC-02, ACC-03, ACC-06, ACC-07
   Where: `web/src/forms/rules.ts`, `/signup`, `/verify-email`, the banner's resend, the `['me']` invalidation and focus refetch
-- [ ] **S6** Recuperação da senha por link e por código, e o 429 nos formulários de conta - ACC-05, ACC-08, ACC-09, ACC-10
+- [x] **S6** Recuperação da senha por link e por código, e o 429 nos formulários de conta - ACC-05, ACC-08, ACC-09, ACC-10
   Where: `/forgot-password`, `/reset-password`; `web/e2e/accounts.spec.ts` reads the code and the link from Mailpit
 - [ ] **S7** Página da conta: trocar a senha e apagar a conta - ACC-11, ACC-12, ACC-13
   Where: `/account`, `ConfirmDialog`

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { api } from '@/api/client';
@@ -11,7 +11,13 @@ import { Card } from '@/components/ui/card';
 import { loginSchema, type LoginForm } from '@/forms/rules';
 import { session, withCookieLock } from '@/session/session';
 
+const NOTICES = {
+  'password-changed': 'Senha alterada. Entre com a nova senha.',
+  'account-deleted': 'Conta apagada.',
+} as const;
+
 export function LoginPage() {
+  const { notice } = useSearch({ from: '/guest/login' });
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
@@ -37,6 +43,7 @@ export function LoginPage() {
       <Card>
         <form className="grid gap-4" onSubmit={onSubmit} noValidate>
           <h2 className="text-lg font-medium">Entrar</h2>
+          {notice && <Alert>{NOTICES[notice]}</Alert>}
           <FormField
             id="email"
             label="E-mail"

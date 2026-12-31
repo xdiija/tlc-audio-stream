@@ -13,6 +13,7 @@ import { AuthedLayout } from '@/routes/authed-layout';
 import { ForgotPasswordPage } from '@/routes/forgot-password';
 import { LibraryPage } from '@/routes/library';
 import { LoginPage } from '@/routes/login';
+import { ResetPasswordPage } from '@/routes/reset-password';
 import { SignupPage } from '@/routes/signup';
 import { VerifyEmailPage } from '@/routes/verify-email';
 
@@ -61,9 +62,17 @@ const guestRoute = createRoute({
   beforeLoad: requireGuest,
 });
 
+export type LoginNotice = 'password-changed' | 'account-deleted';
+
 const loginRoute = createRoute({
   getParentRoute: () => guestRoute,
   path: '/login',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { notice?: LoginNotice } =>
+    search.notice === 'password-changed' || search.notice === 'account-deleted'
+      ? { notice: search.notice }
+      : {},
   component: LoginPage,
 });
 
@@ -89,8 +98,18 @@ const verifyEmailRoute = createRoute({
   component: VerifyEmailPage,
 });
 
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset-password',
+  validateSearch: (search: Record<string, unknown>): { token?: string } => ({
+    token: typeof search.token === 'string' ? search.token : undefined,
+  }),
+  component: ResetPasswordPage,
+});
+
 const routeTree = rootRoute.addChildren([
   verifyEmailRoute,
+  resetPasswordRoute,
   authedRoute.addChildren([libraryRoute, accountRoute]),
   guestRoute.addChildren([loginRoute, signupRoute, forgotPasswordRoute]),
 ]);

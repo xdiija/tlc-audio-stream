@@ -94,9 +94,9 @@ test('SESS-06 signing out in one tab shows the login screen in the other within 
 
   await first.getByRole('button', { name: 'Sair' }).click();
 
-  await expect(
-    second.getByRole('heading', { name: 'Entrar' }),
-  ).toBeVisible({ timeout: 2_000 });
+  await expect(second.getByRole('heading', { name: 'Entrar' })).toBeVisible({
+    timeout: 2_000,
+  });
   await expect(second).toHaveURL(/\/login$/);
   await expect(library(second)).toHaveCount(0);
 });

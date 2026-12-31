@@ -21,3 +21,20 @@ export const signupSchema = z.object({
   password,
 });
 export type SignupForm = z.infer<typeof signupSchema>;
+
+export const forgotSchema = z.object({
+  email: z.string().trim().min(1, 'Informe o e-mail.'),
+});
+export type ForgotForm = z.infer<typeof forgotSchema>;
+
+export const resetCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'O código tem 6 dígitos.'),
+  password,
+});
+export type ResetCodeForm = z.infer<typeof resetCodeSchema>;
+
+export const resetLinkSchema = z.object({ password });
+export type ResetLinkForm = z.infer<typeof resetLinkSchema>;
