@@ -18,7 +18,7 @@ export function PlayerBar() {
         <Alert tone="error">{player.error}</Alert>
       ) : (
         current && (
-          <div className="mx-auto grid max-w-4xl gap-2">
+          <div className="mx-auto grid max-w-4xl grid-cols-1 gap-2">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate font-medium">{current.title}</p>

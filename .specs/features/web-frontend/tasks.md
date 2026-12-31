@@ -35,7 +35,7 @@ The `web` workspace does not exist before S1, so its build, type check and lint 
   Where: `web/src/library/import-form.tsx`, `messages.ts` (`/tracks/import` 400 and 429 keyed by message)
 - [x] **S11** Player na barra do rodapé - PLAY-01, PLAY-02, PLAY-03, PLAY-04, PLAY-05, LIB-09
   Where: `web/src/player/` (`PlayerProvider`, `queue.ts` `nextReady`), `RootLayout`; `web/e2e/player.spec.ts` for PLAY-02 and PLAY-05
-- [ ] **S12** Visual e larguras - UI-02, UI-03
+- [x] **S12** Visual e larguras - UI-02, UI-03
   Where: `web/e2e/layout.spec.ts` walks every screen at 360 px and 1280 px wide; UI-02's test checks the dark theme and the app name
 
 ## Handoff

@@ -17,7 +17,7 @@ export function LibraryPage() {
   const { tracks: list, total } = flattenPages(tracks.data);
 
   return (
-    <main className="mx-auto grid max-w-4xl gap-4 p-4">
+    <main className="mx-auto grid max-w-4xl grid-cols-1 gap-4 p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h1 className="text-2xl font-semibold">Sua biblioteca</h1>
         {tracks.isSuccess && total > 0 && (
