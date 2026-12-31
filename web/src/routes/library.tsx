@@ -1,7 +1,82 @@
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { flattenPages } from '@/library/cache';
+import { formatDuration } from '@/library/format';
+import { trackStatus } from '@/library/status';
+import { useTracks } from '@/library/use-tracks';
+import { useMe } from '@/session/use-me';
+
 export function LibraryPage() {
+  const me = useMe();
+  const verified = me.data?.emailVerified === true;
+  const tracks = useTracks(verified);
+  const { tracks: list, total } = flattenPages(tracks.data);
+
   return (
-    <main className="mx-auto max-w-4xl p-4">
+    <main className="mx-auto grid max-w-4xl gap-4 p-4">
       <h1 className="text-2xl font-semibold">Sua biblioteca</h1>
+      {me.data && !verified && (
+        <Alert>Confirme seu e-mail para usar a biblioteca.</Alert>
+      )}
+      {verified && tracks.isPending && (
+        <p role="status" className="text-muted-foreground">
+          Carregando…
+        </p>
+      )}
+      {verified && tracks.isError && (
+        <div className="grid justify-items-start gap-3">
+          <Alert tone="error">Não foi possível carregar suas faixas.</Alert>
+          <Button variant="outline" onClick={() => tracks.refetch()}>
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+      {verified && tracks.isSuccess && list.length === 0 && (
+        <p className="text-muted-foreground">
+          Sua biblioteca está vazia. Envie um MP3 ou importe do YouTube.
+        </p>
+      )}
+      {list.length > 0 && (
+        <ul aria-label="Faixas" className="divide-y rounded-md border">
+          {list.map((track) => {
+            const status = trackStatus(track);
+            return (
+              <li
+                key={track.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{track.title}</p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {track.artist}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-sm">
+                  {status.label && (
+                    <span>
+                      {status.label}
+                      {status.reason && ` · ${status.reason}`}
+                    </span>
+                  )}
+                  <span className="tabular-nums text-muted-foreground">
+                    {formatDuration(track.duration)}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list.length > 0 && list.length < total && (
+        <Button
+          variant="outline"
+          className="justify-self-center"
+          disabled={tracks.isFetchingNextPage}
+          onClick={() => tracks.fetchNextPage()}
+        >
+          Carregar mais
+        </Button>
+      )}
     </main>
   );
 }

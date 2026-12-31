@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { session } from '@/session/session';
+import { signedInApi, track } from '@/test/fixtures';
 import { API, server } from '@/test/server';
 import { renderApp } from '@/test/render';
 
@@ -17,8 +18,10 @@ describe('signing out', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
+    signedInApi({ tracks: [track()] });
     const { history, queryClient } = renderApp('/');
-    queryClient.setQueryData(['tracks'], { items: ['cached'] });
+    await screen.findByText('Faixa 1', { exact: false });
+    expect(queryClient.getQueryData(['tracks'])).toBeDefined();
 
     await userEvent
       .setup()
@@ -35,6 +38,7 @@ describe('signing out', () => {
 
   it('SESS-05 signs out here even when the logout call fails', async () => {
     server.use(http.post(`${API}/auth/logout`, () => HttpResponse.error()));
+    signedInApi();
     const { history } = renderApp('/');
 
     await userEvent

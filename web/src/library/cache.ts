@@ -1,0 +1,37 @@
+import type { InfiniteData } from '@tanstack/react-query';
+import type { Track, TrackPage } from './types';
+
+export const PAGE_SIZE = 20;
+export const TRACKS_KEY = ['tracks'] as const;
+
+/**
+ * The loaded pages as one list, newest first as the API sent them. A track already shown is not
+ * shown again: an insert shifts the server's offsets, so a later page can repeat one (LIB-03).
+ */
+export function flattenPages(data: InfiniteData<TrackPage> | undefined): {
+  tracks: Track[];
+  total: number;
+} {
+  if (!data) return { tracks: [], total: 0 };
+  const seen = new Set<string>();
+  const tracks: Track[] = [];
+  for (const page of data.pages) {
+    for (const track of page.items) {
+      if (seen.has(track.id)) continue;
+      seen.add(track.id);
+      tracks.push(track);
+    }
+  }
+  return { tracks, total: data.pages.at(-1)?.total ?? 0 };
+}
+
+/** The page after the last loaded one, while fewer tracks are loaded than `total`. */
+export function nextPage(
+  last: TrackPage,
+  pages: TrackPage[],
+): number | undefined {
+  const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
+  return loaded < last.total && last.items.length > 0
+    ? last.page + 1
+    : undefined;
+}

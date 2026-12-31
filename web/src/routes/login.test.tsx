@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { session } from '@/session/session';
+import { signedInApi } from '@/test/fixtures';
 import { API, server } from '@/test/server';
 import { renderApp } from '@/test/render';
 
@@ -24,6 +25,7 @@ describe('login screen', () => {
         return HttpResponse.json({ accessToken: 'access-2', expiresIn: 900 });
       }),
     );
+    signedInApi();
     const { history } = renderApp('/login', 'unauthorized');
 
     await submit('ana@example.com', 'uma senha longa');

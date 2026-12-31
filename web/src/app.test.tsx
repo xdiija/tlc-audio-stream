@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { boot } from '@/app';
 import { session } from '@/session/session';
+import { signedInApi } from '@/test/fixtures';
 import { API, server } from '@/test/server';
 import { renderApp } from '@/test/render';
 
@@ -18,6 +19,7 @@ describe('opening the app', () => {
       }),
     );
 
+    signedInApi();
     const result = await boot();
     renderApp('/', result);
 

@@ -8,9 +8,12 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { session } from '@/session/session';
+import { AccountPage } from '@/routes/account';
 import { AuthedLayout } from '@/routes/authed-layout';
+import { ForgotPasswordPage } from '@/routes/forgot-password';
 import { LibraryPage } from '@/routes/library';
 import { LoginPage } from '@/routes/login';
+import { SignupPage } from '@/routes/signup';
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -22,9 +25,13 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   ),
 });
 
-/** Signed in only; anyone else goes to the login screen. */
+/** ACC-14: signed-in pages send anyone else to the login screen... */
 const requireSession = () => {
   if (!session.token()) throw redirect({ to: '/login' });
+};
+/** ...and the sign-in pages send a signed-in user to the library. */
+const requireGuest = () => {
+  if (session.token()) throw redirect({ to: '/' });
 };
 
 /** Every page of a signed-in user, under the header with "Sair". */
@@ -41,15 +48,39 @@ const libraryRoute = createRoute({
   component: LibraryPage,
 });
 
-const loginRoute = createRoute({
+const accountRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: '/account',
+  component: AccountPage,
+});
+
+const guestRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: 'guest',
+  beforeLoad: requireGuest,
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => guestRoute,
   path: '/login',
   component: LoginPage,
 });
 
+const signupRoute = createRoute({
+  getParentRoute: () => guestRoute,
+  path: '/signup',
+  component: SignupPage,
+});
+
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => guestRoute,
+  path: '/forgot-password',
+  component: ForgotPasswordPage,
+});
+
 const routeTree = rootRoute.addChildren([
-  authedRoute.addChildren([libraryRoute]),
-  loginRoute,
+  authedRoute.addChildren([libraryRoute, accountRoute]),
+  guestRoute.addChildren([loginRoute, signupRoute, forgotPasswordRoute]),
 ]);
 
 export function createAppRouter(
