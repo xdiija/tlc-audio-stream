@@ -6,6 +6,8 @@ import {
   type TrackFailureReason,
 } from '@src/core/entity/track.entity.js';
 import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exception.js';
+import { TooManyImportsException } from '@src/core/exception/too-many-imports.exception.js';
+import { TrackAlreadyImportedException } from '@src/core/exception/track-already-imported.exception.js';
 import { PrismaService } from '@src/persistence/prisma/prisma.service.js';
 
 const trackInclude = Prisma.validator<Prisma.TrackInclude>()({
@@ -55,7 +57,9 @@ export class TrackRepository {
 
   /**
    * Saves a new import, `importing` (IMP-01). Runs under the owner's row lock, so a user's imports
-   * are checked one at a time; an owner who is gone is `OwnerNotFoundException`.
+   * are checked one at a time and a double click cannot pass twice: the same video importing or
+   * ready is `TrackAlreadyImportedException` (IMP-08), checked before the limit,
+   * `TooManyImportsException` (IMP-11). An owner who is gone is `OwnerNotFoundException`.
    */
   async createImport(track: TrackEntity): Promise<TrackEntity> {
     try {
@@ -64,6 +68,24 @@ export class TrackRepository {
           SELECT id FROM "User" WHERE id = ${track.getOwnerId()}::uuid FOR UPDATE`;
         if (owner.length === 0) {
           throw new OwnerNotFoundException();
+        }
+        // Scoped to this owner: another user's track neither blocks nor shows (IMP-10, N1).
+        const active = await tx.track.findFirst({
+          where: {
+            userId: track.getOwnerId(),
+            sourceVideoId: track.getSourceVideoId(),
+            status: { in: ['importing', 'ready'] },
+          },
+          select: { id: true },
+        });
+        if (active) {
+          throw new TrackAlreadyImportedException();
+        }
+        const inProgress = await tx.track.count({
+          where: { userId: track.getOwnerId(), status: 'importing' },
+        });
+        if (inProgress >= TooManyImportsException.MAX_IMPORTS_IN_PROGRESS) {
+          throw new TooManyImportsException();
         }
         await tx.track.create({
           data: {
@@ -80,7 +102,11 @@ export class TrackRepository {
       });
       return track;
     } catch (error) {
-      if (error instanceof OwnerNotFoundException) {
+      if (
+        error instanceof OwnerNotFoundException ||
+        error instanceof TrackAlreadyImportedException ||
+        error instanceof TooManyImportsException
+      ) {
         throw error;
       }
       this.handleAndThrowError(error);

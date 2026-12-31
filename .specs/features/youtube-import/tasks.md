@@ -27,7 +27,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   Where: the rest of `parseYoutubeVideoId` (unit table). The e2e test checks that the fake source received no call.
 - [x] **S3** Title and artist from the request, or the provisional ones replaced by the video's - IMP-03, IMP-04, IMP-12
   Where: `TrackEntity.videoText`, `TrackRepository.applyMetadata`, `run` step 3.
-- [ ] **S4** One active import per video and at most 3 in progress per user - IMP-08..11
+- [x] **S4** One active import per video and at most 3 in progress per user - IMP-08..11
   Where: `createImport`'s transaction (User `FOR UPDATE`, duplicate, count), with a concurrent double request in e2e. Exceptions mapped in `TrackController`.
 - [ ] **S5** The real source: yt-dlp and ffmpeg, and unavailable videos - STAT-03
   Where:

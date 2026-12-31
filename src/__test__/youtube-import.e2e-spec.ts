@@ -453,4 +453,166 @@ describe('YouTube import (e2e)', () => {
       },
     );
   });
+
+  describe('duplicates and limits', () => {
+    const OTHER_VIDEOS = [
+      'aaaaaaaaaa1',
+      'aaaaaaaaaa2',
+      'aaaaaaaaaa3',
+      'aaaaaaaaaa4',
+    ];
+    const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+
+    it('IMP-08 answers 409 while the same video is still importing, and creates no track', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+      await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      const response = await a.api
+        .post('/tracks/import')
+        .send({ url: `https://youtu.be/${VIDEO}` })
+        .expect(HttpStatus.CONFLICT);
+
+      expect(response.body.message).toBe('Track already imported.');
+      expect(await prisma.track.count({ where: { userId: a.user.id } })).toBe(
+        1,
+      );
+    });
+
+    it('IMP-08 answers 409 when the same video is already ready', async () => {
+      const a = await signedInUser(app);
+      const first = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      await settled(a.api, first.body.id);
+
+      const response = await startImport(a.api).expect(HttpStatus.CONFLICT);
+
+      expect(response.body.message).toBe('Track already imported.');
+      expect(await prisma.track.count({ where: { userId: a.user.id } })).toBe(
+        1,
+      );
+    });
+
+    it('IMP-08 lets only one of two simultaneous requests for the same video through', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+
+      const statuses = (
+        await Promise.all([startImport(a.api), startImport(a.api)])
+      ).map((response) => response.status);
+
+      expect(statuses.sort()).toEqual([
+        HttpStatus.ACCEPTED,
+        HttpStatus.CONFLICT,
+      ]);
+      expect(await prisma.track.count({ where: { userId: a.user.id } })).toBe(
+        1,
+      );
+    });
+
+    it('IMP-09 accepts the video again when the earlier import failed', async () => {
+      const a = await signedInUser(app);
+      youtube.script(VIDEO, { mp3Error: new Error('boom') });
+      const first = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      expect((await settled(a.api, first.body.id)).status).toBe('failed');
+      youtube.script(VIDEO, {});
+
+      const again = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      expect((await settled(a.api, again.body.id)).status).toBe('ready');
+    });
+
+    it('IMP-09 accepts the video again after its track was deleted', async () => {
+      const a = await signedInUser(app);
+      const first = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+      await settled(a.api, first.body.id);
+      await a.api
+        .delete(`/tracks/${first.body.id}`)
+        .expect(HttpStatus.NO_CONTENT);
+
+      await startImport(a.api).expect(HttpStatus.ACCEPTED);
+    });
+
+    it('IMP-10 N1 accepts a video another user already has, and shows nothing of theirs', async () => {
+      const a = await signedInUser(app);
+      const b = await signedInUser(app);
+      const theirs = await startImport(b.api).expect(HttpStatus.ACCEPTED);
+      await settled(b.api, theirs.body.id);
+
+      const mine = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+      expect(mine.body.id).not.toBe(theirs.body.id);
+      const list = await a.api.get('/tracks').expect(HttpStatus.OK);
+      expect(list.body.items.map((t: { id: string }) => t.id)).toEqual([
+        mine.body.id,
+      ]);
+      expect(list.body.total).toBe(1);
+      const row = await prisma.track.findUnique({
+        where: { id: mine.body.id },
+      });
+      expect(row?.userId).toBe(a.user.id);
+    });
+
+    it('IMP-11 answers 429 to a 4th import while 3 are in progress, and creates no track', async () => {
+      const a = await signedInUser(app);
+      for (const id of OTHER_VIDEOS.slice(0, 3)) {
+        youtube.script(id, { hold: true });
+        await a.api
+          .post('/tracks/import')
+          .send({ url: watch(id) })
+          .expect(HttpStatus.ACCEPTED);
+      }
+
+      const response = await a.api
+        .post('/tracks/import')
+        .send({ url: watch(OTHER_VIDEOS[3]) })
+        .expect(HttpStatus.TOO_MANY_REQUESTS);
+
+      expect(response.body.message).toBe('Too many imports in progress.');
+      expect(await prisma.track.count({ where: { userId: a.user.id } })).toBe(
+        3,
+      );
+    });
+
+    it('IMP-11 counts only the user’s own imports in progress', async () => {
+      const a = await signedInUser(app);
+      const b = await signedInUser(app);
+      for (const id of OTHER_VIDEOS.slice(0, 3)) {
+        youtube.script(id, { hold: true });
+        await b.api
+          .post('/tracks/import')
+          .send({ url: watch(id) })
+          .expect(HttpStatus.ACCEPTED);
+      }
+
+      await a.api
+        .post('/tracks/import')
+        .send({ url: watch(OTHER_VIDEOS[3]) })
+        .expect(HttpStatus.ACCEPTED);
+    });
+
+    it('IMP-11 lets exactly 3 of 4 simultaneous imports through', async () => {
+      const a = await signedInUser(app);
+      for (const id of OTHER_VIDEOS) {
+        youtube.script(id, { hold: true });
+      }
+
+      const statuses = (
+        await Promise.all(
+          OTHER_VIDEOS.map((id) =>
+            a.api.post('/tracks/import').send({ url: watch(id) }),
+          ),
+        )
+      ).map((response) => response.status);
+
+      expect(statuses.filter((s) => s === HttpStatus.ACCEPTED)).toHaveLength(3);
+      expect(
+        statuses.filter((s) => s === HttpStatus.TOO_MANY_REQUESTS),
+      ).toHaveLength(1);
+      expect(
+        await prisma.track.count({
+          where: { userId: a.user.id, status: 'importing' },
+        }),
+      ).toBe(3);
+    });
+  });
 });

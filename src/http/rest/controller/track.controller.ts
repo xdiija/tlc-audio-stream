@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   Logger,
   NotFoundException,
@@ -32,6 +34,8 @@ import {
   YoutubeImportService,
 } from '@src/core/service/youtube-import.service.js';
 import { InvalidYoutubeUrlException } from '@src/core/exception/invalid-youtube-url.exception.js';
+import { TooManyImportsException } from '@src/core/exception/too-many-imports.exception.js';
+import { TrackAlreadyImportedException } from '@src/core/exception/track-already-imported.exception.js';
 import {
   MediaLinkResponseDto,
   TrackListResponseDto,
@@ -194,6 +198,12 @@ export class TrackController {
         error instanceof InvalidTrackException
       ) {
         throw new BadRequestException(error.message);
+      }
+      if (error instanceof TrackAlreadyImportedException) {
+        throw new ConflictException(error.message);
+      }
+      if (error instanceof TooManyImportsException) {
+        throw new HttpException(error.message, HttpStatus.TOO_MANY_REQUESTS);
       }
       if (error instanceof OwnerNotFoundException) {
         throw new UnauthorizedException();
