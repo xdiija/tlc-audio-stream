@@ -32,9 +32,12 @@ export function App({
   // Ending a session leaves nothing of the account behind: no cached answer, no protected page.
   useEffect(
     () =>
-      onSessionEnd(async () => {
+      onSessionEnd(async (reason) => {
         queryClient.clear();
-        await router.navigate({ to: '/login' });
+        await router.navigate({
+          to: '/login',
+          search: reason === 'deleted' ? { notice: 'account-deleted' } : {},
+        });
       }),
     [queryClient, router],
   );

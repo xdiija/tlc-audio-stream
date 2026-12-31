@@ -38,3 +38,9 @@ export type ResetCodeForm = z.infer<typeof resetCodeSchema>;
 
 export const resetLinkSchema = z.object({ password });
 export type ResetLinkForm = z.infer<typeof resetLinkSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Informe a senha atual.'),
+  newPassword: password,
+});
+export type ChangePasswordForm = z.infer<typeof changePasswordSchema>;
