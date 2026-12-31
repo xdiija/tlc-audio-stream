@@ -41,7 +41,7 @@ Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy` (
   - `mp3Guard` (unit), the pre-download size estimate and the timeout.
   - Add `@nestjs/schedule` (`ScheduleModule.forRoot()`), `sweepStaleImports`, `failStaleImports`, `failImport`.
   - The stored key is deleted on every failure.
-- [ ] **S7** Restart, links of a track that is not ready, and the listing - STAT-06, STAT-07, STAT-08
+- [x] **S7** Restart, links of a track that is not ready, and the listing - STAT-06, STAT-07, STAT-08
   Where: `onApplicationBootstrap` with `failAllImporting` (and its keys), `getReadyTrack`, and the 409 on `stream-url`/`download-url`.
 - [ ] **S8** Deleting the track or the account while it imports - DEL-01, DEL-02
   Where:

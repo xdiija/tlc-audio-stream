@@ -202,6 +202,33 @@ export class TrackRepository {
   }
 
   /**
+   * At start-up, fails every import still `importing` (no job of this process runs it: AD-008)
+   * as `interrupted`, and returns the keys they were writing to (STAT-06).
+   */
+  async failAllImporting(): Promise<string[]> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        { pendingAudioKey: string | null }[]
+      >`
+        WITH interrupted AS (
+          SELECT id, "pendingAudioKey" FROM "Track"
+          WHERE status = 'importing'
+          FOR UPDATE
+        )
+        UPDATE "Track" AS t
+        SET status = 'failed', "failureReason" = 'interrupted', "pendingAudioKey" = NULL,
+            "updatedAt" = now() AT TIME ZONE 'UTC'
+        FROM interrupted WHERE t.id = interrupted.id
+        RETURNING interrupted."pendingAudioKey"`;
+      return rows.flatMap((row) =>
+        row.pendingAudioKey ? [row.pendingAudioKey] : [],
+      );
+    } catch (error) {
+      this.handleAndThrowError(error);
+    }
+  }
+
+  /**
    * Fails every import still `importing` more than `minutes` after it was created, and returns
    * the keys they were writing to. One statement; the `FOR UPDATE` makes it wait for a
    * `completeImport` in flight, which then wins.

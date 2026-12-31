@@ -3,6 +3,7 @@ import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import { TrackEntity } from '@src/core/entity/track.entity.js';
 import { AudioDurationUnreadableException } from '@src/core/exception/audio-duration-unreadable.exception.js';
 import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
+import { TrackNotReadyException } from '@src/core/exception/track-not-ready.exception.js';
 import { TrackRepository } from '@src/persistence/repository/track.repository.js';
 import { AudioMetadataService } from '@src/persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from '@src/persistence/storage/media-storage.service.js';
@@ -71,6 +72,15 @@ export class TrackManagementService {
     return track;
   }
 
+  /** The owner's track, only when it is ready: `TrackNotReadyException` otherwise (STAT-07). */
+  async getReadyTrack(ownerId: string, id: string): Promise<TrackEntity> {
+    const track = await this.getTrack(ownerId, id);
+    if (!track.isReady()) {
+      throw new TrackNotReadyException();
+    }
+    return track;
+  }
+
   /**
    * The storage key a signed link serves. The signature is the authority, so the owner is not
    * checked; a deleted track is not found (LINK-08).
@@ -79,7 +89,8 @@ export class TrackManagementService {
     trackId: string,
   ): Promise<{ key: string; track: TrackEntity }> {
     const track = await this.trackRepository.findById(trackId);
-    if (!track) {
+    // A link is only issued for a ready track; one with no file is not found either way.
+    if (!track?.isReady()) {
       throw new TrackNotFoundException();
     }
     return { key: track.getAudio().getUrl(), track };

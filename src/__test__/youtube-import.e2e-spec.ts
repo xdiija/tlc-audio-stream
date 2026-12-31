@@ -775,4 +775,134 @@ describe('YouTube import (e2e)', () => {
       },
     );
   });
+
+  describe('restart, links and listing', () => {
+    it('STAT-06 fails every import still importing as interrupted when the app starts, and deletes its file', async () => {
+      const a = await signedInUser(app);
+      const key = `audio/${randomUUID()}.mp3`;
+      await disk.put(key, SHORT_MP3_BYTES, { contentType: 'audio/mpeg' });
+      const left = await prisma.track.create({
+        data: {
+          id: randomUUID(),
+          userId: a.user.id,
+          title: 'Left behind',
+          artist: 'YouTube',
+          status: 'importing',
+          sourceVideoId: VIDEO,
+          pendingAudioKey: key,
+        },
+      });
+      const ready = await a.api
+        .post('/tracks')
+        .attach('audio', SHORT_MP3, { contentType: 'audio/mpeg' })
+        .field('title', 'Kept')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.CREATED);
+
+      // A second start of the app, on the same database and storage.
+      const restarted = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(STORAGE_MODULE_OPTIONS)
+        .useValue({ default: MEDIA_DISK, disks: { [MEDIA_DISK]: disk } })
+        .overrideProvider(MailTransport)
+        .useValue(new InMemoryMailTransport())
+        .overrideProvider(YoutubeSource)
+        .useValue(new FakeYoutubeSource())
+        .compile();
+      const restartedApp = restarted.createNestApplication();
+      await restartedApp.init();
+      await restartedApp.close();
+
+      const detail = await a.api
+        .get(`/tracks/${left.id}`)
+        .expect(HttpStatus.OK);
+      expect(detail.body.status).toBe('failed');
+      expect(detail.body.failureReason).toBe('interrupted');
+      expect(disk.keys()).not.toContain(key);
+      const kept = await a.api
+        .get(`/tracks/${ready.body.id}`)
+        .expect(HttpStatus.OK);
+      expect(kept.body.status).toBe('ready');
+      expect(disk.keys()).toHaveLength(1);
+    });
+
+    it.each(['stream-url', 'download-url'])(
+      'STAT-07 answers %s with 409 while the track is importing',
+      async (route) => {
+        const a = await signedInUser(app);
+        youtube.script(VIDEO, { hold: true });
+        const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+
+        const response = await a.api
+          .get(`/tracks/${started.body.id}/${route}`)
+          .expect(HttpStatus.CONFLICT);
+
+        expect(response.body.message).toBe('Track is not ready.');
+        expect(response.body).not.toHaveProperty('url');
+      },
+    );
+
+    it.each(['stream-url', 'download-url'])(
+      'STAT-07 answers %s with 409 when the import failed',
+      async (route) => {
+        const a = await signedInUser(app);
+        youtube.script(VIDEO, { mp3Error: new Error('boom') });
+        const started = await startImport(a.api).expect(HttpStatus.ACCEPTED);
+        await settled(a.api, started.body.id);
+
+        const response = await a.api
+          .get(`/tracks/${started.body.id}/${route}`)
+          .expect(HttpStatus.CONFLICT);
+
+        expect(response.body.message).toBe('Track is not ready.');
+      },
+    );
+
+    it('STAT-07 still answers 404 for another user’s importing track', async () => {
+      const a = await signedInUser(app);
+      const b = await signedInUser(app);
+      youtube.script(VIDEO, { hold: true });
+      const theirs = await startImport(b.api).expect(HttpStatus.ACCEPTED);
+
+      const response = await a.api
+        .get(`/tracks/${theirs.body.id}/stream-url`)
+        .expect(HttpStatus.NOT_FOUND);
+
+      expect(response.body.message).toBe('Track not found.');
+    });
+
+    it('STAT-08 lists importing and failed tracks with the ready ones, newest first, in the total', async () => {
+      const a = await signedInUser(app);
+      const uploaded = await a.api
+        .post('/tracks')
+        .attach('audio', SHORT_MP3, { contentType: 'audio/mpeg' })
+        .field('title', 'Uploaded')
+        .field('artist', 'Nobody')
+        .expect(HttpStatus.CREATED);
+      youtube.script('aaaaaaaaaa1', { mp3Error: new Error('boom') });
+      const failed = await a.api
+        .post('/tracks/import')
+        .send({ url: 'https://youtu.be/aaaaaaaaaa1' })
+        .expect(HttpStatus.ACCEPTED);
+      await settled(a.api, failed.body.id);
+      youtube.script('aaaaaaaaaa2', { hold: true });
+      const importing = await a.api
+        .post('/tracks/import')
+        .send({ url: 'https://youtu.be/aaaaaaaaaa2' })
+        .expect(HttpStatus.ACCEPTED);
+
+      const list = await a.api.get('/tracks').expect(HttpStatus.OK);
+
+      expect(list.body.total).toBe(3);
+      expect(
+        list.body.items.map((t: { id: string; status: string }) => [
+          t.id,
+          t.status,
+        ]),
+      ).toEqual([
+        [importing.body.id, 'importing'],
+        [failed.body.id, 'failed'],
+        [uploaded.body.id, 'ready'],
+      ]);
+    });
+  });
 });

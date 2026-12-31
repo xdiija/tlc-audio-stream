@@ -1,4 +1,9 @@
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { AudioEntity } from '@src/core/entity/audio.entity.js';
 import {
@@ -88,7 +93,9 @@ interface Job {
  * `importing`, so a delete that got there first wins.
  */
 @Injectable()
-export class YoutubeImportService implements OnModuleDestroy {
+export class YoutubeImportService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   private readonly logger = new Logger(YoutubeImportService.name);
   private readonly jobs = new Map<string, Job>();
 
@@ -127,6 +134,17 @@ export class YoutubeImportService implements OnModuleDestroy {
       artist: body.artist === undefined,
     }).finally(() => clearTimeout(timer));
     return track;
+  }
+
+  /**
+   * What was `importing` when the app stopped has no job anymore: it ends `interrupted`, and the
+   * file it was writing is deleted (STAT-06).
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    const keys = await this.trackRepository.failAllImporting();
+    for (const key of keys) {
+      await this.deleteKey(key);
+    }
   }
 
   /**

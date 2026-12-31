@@ -28,6 +28,7 @@ import { AudioDurationUnreadableException } from '@src/core/exception/audio-dura
 import { InvalidTrackException } from '@src/core/exception/invalid-track.exception.js';
 import { OwnerNotFoundException } from '@src/core/exception/owner-not-found.exception.js';
 import { TrackNotFoundException } from '@src/core/exception/track-not-found.exception.js';
+import { TrackNotReadyException } from '@src/core/exception/track-not-ready.exception.js';
 import { TrackManagementService } from '@src/core/service/track-management.service.js';
 import {
   type StartImportBody,
@@ -104,7 +105,7 @@ export class TrackController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MediaLinkResponseDto> {
-    const track = await this.ownTrack(user, id);
+    const track = await this.ownReadyTrack(user, id);
     return this.mediaLinkSigner.sign(track.getId(), 'stream');
   }
 
@@ -115,7 +116,7 @@ export class TrackController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MediaLinkResponseDto> {
-    const track = await this.ownTrack(user, id);
+    const track = await this.ownReadyTrack(user, id);
     return this.mediaLinkSigner.sign(track.getId(), 'download');
   }
 
@@ -224,6 +225,24 @@ export class TrackController {
     } catch (error) {
       if (error instanceof TrackNotFoundException) {
         throw new NotFoundException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  /** `ownTrack`, and 409 unless it is ready (STAT-07). */
+  private async ownReadyTrack(
+    user: AuthUser,
+    id: string,
+  ): Promise<TrackEntity> {
+    try {
+      return await this.trackManagementService.getReadyTrack(user.id, id);
+    } catch (error) {
+      if (error instanceof TrackNotFoundException) {
+        throw new NotFoundException(error.message);
+      }
+      if (error instanceof TrackNotReadyException) {
+        throw new ConflictException(error.message);
       }
       throw error;
     }
