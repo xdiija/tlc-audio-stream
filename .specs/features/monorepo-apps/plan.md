@@ -2,8 +2,8 @@
 
 **Approved**: 2027-01-02 - user: "plano aprovado, pode começar"
 **Settled mid-build:** none
-**Review:** <written when the review is sent>
-**Fix pass:** <written when the fix pass is made>
+**Review:** sent at 9e3e70a
+**Fix pass:** done - no changes needed (review: no findings)
 **Break the plan:** round 1 - critical: 0, high: 2 - (1) a fresh clone would install with no Prisma client, because `@prisma/client`'s postinstall generates from the repository root: `Must never` row, `External behavior` row, `postinstall` in the `api` workspace, criterion 14 on a clean clone; (2) Compose would quietly fall back to `minioadmin`/`fakeflix` once `.env` leaves the root: `Must never` row, `External behavior` row, `env_file` on `minio`/`createbuckets`, criterion 12 widened. Also taken from its notes: `/coverage` unanchored (criterion 10), `observe link` run from `apps/api` (criterion 13)
 
 ## Problem
