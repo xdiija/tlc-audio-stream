@@ -1,19 +1,21 @@
 # fakeSpotify
 
-API para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título e artista (ou importa o áudio de um vídeo do YouTube pelo link), lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar e baixar usam links assinados de 1 hora, que funcionam direto num `<audio src>` ou `<a href>`.
+Monorepo com a API (`apps/api`) e o front-end web (`apps/web`) de um app para armazenar e reproduzir músicas: cada pessoa cria a sua conta, envia MP3 com título e artista (ou importa o áudio de um vídeo do YouTube pelo link), lista as próprias faixas, ouve com suporte a seek (`Range` / `206 Partial Content`), baixa e apaga. Tocar e baixar usam links assinados de 1 hora, que funcionam direto num `<audio src>` ou `<a href>`.
 
-Stack: NestJS 12 (ESM), Prisma sobre PostgreSQL, MinIO (S3) via `@nestjs/storage`, `@nestjs/authentication` (senha com scrypt, JWT e refresh tokens), `@nestjs/mail` (SMTP), `@nestjs/throttler`, `music-metadata` para ler a duração do áudio e Vitest nos testes.
+Stack da API: NestJS 12 (ESM), Prisma sobre PostgreSQL, MinIO (S3) via `@nestjs/storage`, `@nestjs/authentication` (senha com scrypt, JWT e refresh tokens), `@nestjs/mail` (SMTP), `@nestjs/throttler`, `music-metadata` para ler a duração do áudio e Vitest nos testes. O front é uma SPA em React + Vite (TanStack Router e Query, Tailwind, shadcn/ui), com os tipos gerados do OpenAPI da API.
+
+Os comandos abaixo rodam na raiz: os da API delegam ao workspace `api`, e os do front são `yarn workspace web <script>`.
 
 ## Configuração
 
 ```bash
-yarn install
-cp .env.example .env        # banco, MinIO, JWT_SECRET, SMTP e chaves do Observe
-docker compose up -d        # Postgres, MinIO, o bucket privado e o Mailpit
+yarn install                # também gera o client do Prisma (apps/api)
+cp apps/api/.env.example apps/api/.env  # banco, MinIO, JWT_SECRET, SMTP e chaves do Observe
+docker compose up -d        # Postgres, MinIO, o bucket privado e o Mailpit (o MinIO lê as credenciais do apps/api/.env)
 yarn prisma migrate deploy  # aplica as migrations
 ```
 
-Troque o `JWT_SECRET` e o `MEDIA_LINK_SECRET` do `.env` pela saída de `openssl rand -base64 32` (cada um com pelo menos 32 caracteres; com menos, a app não sobe). `API_URL` é o endereço da API visto pelo navegador: os links assinados apontam para ele. Trocar o `MEDIA_LINK_SECRET` invalida todos os links já emitidos.
+Troque o `JWT_SECRET` e o `MEDIA_LINK_SECRET` do `apps/api/.env` pela saída de `openssl rand -base64 32` (cada um com pelo menos 32 caracteres; com menos, a app não sobe). `API_URL` é o endereço da API visto pelo navegador: os links assinados apontam para ele. Trocar o `MEDIA_LINK_SECRET` invalida todos os links já emitidos.
 
 Em desenvolvimento, todo e-mail que a app envia cai no Mailpit: caixa de entrada em http://localhost:8025. Em produção, aponte `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM` para um servidor real (TLS obrigatório fora do localhost).
 
@@ -34,6 +36,8 @@ Os nomes da infra (projeto do compose, banco e bucket) continuam `fakeflix`, de 
 yarn start:dev    # modo watch
 yarn start        # desenvolvimento
 yarn start:prod   # produção (depois de yarn build)
+
+yarn workspace web dev   # front em http://localhost:5173 (VITE_API_URL=http://localhost:3000)
 ```
 
 ## API
@@ -168,21 +172,27 @@ yarn test        # unitários
 yarn test:e2e    # e2e: precisam do Postgres (docker compose up -d db) e das migrations aplicadas
 yarn test:cov    # cobertura
 yarn lint
+
+yarn workspace web check   # tipos, lint e build do front
+yarn workspace web test    # unitários e de componentes do front
+yarn workspace web e2e     # navegador (Playwright): sobe a API e o Vite; portas 3000 e 5173 livres
 ```
 
 - Os e2e não precisam do MinIO nem de SMTP: usam um `InMemoryDisk` e um `InMemoryMailTransport`.
 - As stores de autenticação são testadas com o contrato do próprio `@nestjs/authentication`, contra o Postgres.
 - Os e2e compartilham o banco de dev e rodam um arquivo por vez.
-- As fixtures em `test/fixtures/` são arquivos reais do seu tipo, porque a detecção lê os bytes.
+- As fixtures em `apps/api/test/fixtures/` são arquivos reais do seu tipo, porque a detecção lê os bytes.
 
 ## Estrutura
 
-- `src/core/`: entidades (`User`, `Track`, `Audio`), casos de uso e exceções de domínio.
-- `src/http/rest/`: controllers, DTOs de resposta, filtros, regras de upload e os links assinados (`media/`).
-- `src/auth/`: integração com o `@nestjs/authentication` e os limites de tentativas.
-- `src/mail/`: os e-mails da conta (em português) e a configuração do SMTP.
-- `src/persistence/`: Prisma, repositórios, stores de autenticação e storage (MinIO).
-- `database/`: `schema.prisma` e migrations.
+- `apps/api/`: a API (NestJS). Dentro dela:
+- `apps/api/src/core/`: entidades (`User`, `Track`, `Audio`), casos de uso e exceções de domínio.
+- `apps/api/src/http/rest/`: controllers, DTOs de resposta, filtros, regras de upload e os links assinados (`media/`).
+- `apps/api/src/auth/`: integração com o `@nestjs/authentication` e os limites de tentativas.
+- `apps/api/src/mail/`: os e-mails da conta (em português) e a configuração do SMTP.
+- `apps/api/src/persistence/`: Prisma, repositórios, stores de autenticação e storage (MinIO).
+- `apps/api/database/`: `schema.prisma` e migrations.
+- `apps/web/`: o front (React + Vite), com os testes em `*.test.ts(x)` e os de navegador em `apps/web/e2e/`.
 
 As convenções do projeto estão em [`AGENTS.md`](AGENTS.md). As specs das features estão em `.specs/`.
 
@@ -190,10 +200,10 @@ As convenções do projeto estão em [`AGENTS.md`](AGENTS.md). As specs das feat
 
 A app envia traces, erros, logs e métricas para o [NestJS Observe](https://observe.nestjs.com), com o `serviceId` `fakespotify`.
 
-Para conectar, rode o comando abaixo e aprove o código em [observe.nestjs.com/link](https://observe.nestjs.com/link). Ele grava `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` no `.env`.
+Para conectar, rode o comando abaixo e aprove o código em [observe.nestjs.com/link](https://observe.nestjs.com/link). Ele grava `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` no `.env` da pasta onde roda, então rode em `apps/api`.
 
 ```bash
-npx @nestjs/observe link
+cd apps/api && npx @nestjs/observe link
 ```
 
 Em produção, defina essas duas variáveis no ambiente. Senhas, tokens e códigos são mascarados nos dados enviados (`redaction.keys`), e o corpo das requisições não é capturado.

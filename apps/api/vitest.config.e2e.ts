@@ -1,8 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  // Resolves the path aliases declared in tsconfig.json, including the ones
-  // added by `nest g library`. Requires Vite 8, which ships this option.
   resolve: { tsconfigPaths: true },
   test: {
     globals: true,
@@ -19,8 +17,9 @@ export default defineConfig({
       SMTP_PORT: '1025',
       MAIL_FROM: 'fakeSpotify <no-reply@fakespotify.local>',
     },
-    include: ['**/*.spec.ts'],
-    // The front-end (`web/`) has its own Vitest and Playwright.
-    exclude: ['**/node_modules/**', 'web/**'],
+    include: ['**/*.e2e-spec.ts'],
+    exclude: ['**/node_modules/**'],
+    // The e2e files share one database and clear it after each test: run them one at a time.
+    fileParallelism: false,
   },
 });

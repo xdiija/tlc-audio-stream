@@ -94,5 +94,5 @@ export async function createVerifiedAccount(request: APIRequestContext) {
   return account;
 }
 
-export const FIXTURES = new URL('../../test/fixtures/', import.meta.url)
+export const FIXTURES = new URL('../../api/test/fixtures/', import.meta.url)
   .pathname;
