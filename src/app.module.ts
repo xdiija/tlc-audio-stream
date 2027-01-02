@@ -19,7 +19,11 @@ import { TrackManagementService } from './core/service/track-management.service.
 import { YoutubeImportService } from './core/service/youtube-import.service.js';
 import { YoutubeSource } from './core/port/youtube-source.js';
 import { YtDlpYoutubeSource } from './youtube/yt-dlp-youtube.source.js';
-import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
+import {
+  OBSERVE_REDACTED_KEYS,
+  OBSERVE_SERVICE_ID,
+  skipObserveInstrumentation,
+} from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MediaController } from './http/rest/controller/media.controller.js';
 import { MeController } from './http/rest/controller/me.controller.js';
@@ -31,13 +35,16 @@ import { createMailOptions } from './mail/mail.config.js';
 import { PrismaEmailTokenStore } from './persistence/auth-store/prisma-email-token.store.js';
 import { PrismaResetCodeStore } from './persistence/auth-store/prisma-reset-code.store.js';
 import { PrismaRefreshTokenStore } from './persistence/auth-store/prisma-refresh-token.store.js';
+import { RefreshCookie } from './http/rest/auth/refresh-cookie.js';
 import { TrackRepository } from './persistence/repository/track.repository.js';
 import { UserRepository } from './persistence/repository/user.repository.js';
 import { AudioMetadataService } from './persistence/storage/audio-metadata.service.js';
 import { MediaStorageService } from './persistence/storage/media-storage.service.js';
 import { createStorageOptions } from './persistence/storage/storage.config.js';
 
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+export const { ObserveModule, ObserveInstrument } = createObserveModule({
+  skipInstrumentation: skipObserveInstrumentation,
+});
 
 @Module({
   imports: [
@@ -88,6 +95,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     { provide: YoutubeSource, useClass: YtDlpYoutubeSource },
     UserRepository,
     PrismaRefreshTokenStore,
+    RefreshCookie,
     PrismaEmailTokenStore,
     PrismaResetCodeStore,
     AccountMailer,

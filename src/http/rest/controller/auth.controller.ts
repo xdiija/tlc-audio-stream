@@ -8,9 +8,18 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
+  Res,
   UseInterceptors,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import {
+  ApiAcceptedResponse,
+  ApiBody,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import {
   CurrentUser,
   EmailVerificationService,
@@ -29,8 +38,12 @@ import { InvalidCredentialsException } from '@src/core/exception/invalid-credent
 import { AccountService } from '@src/core/service/account.service.js';
 import { PrismaRefreshTokenStore } from '@src/persistence/auth-store/prisma-refresh-token.store.js';
 import {
+  RefreshCookie,
+  refreshTokenId,
+} from '@src/http/rest/auth/refresh-cookie.js';
+import {
+  AccessTokenResponseDto,
   SignupResponseDto,
-  TokensResponseDto,
 } from '@src/http/rest/dto/response/account-response.dto.js';
 import { RestResponseInterceptor } from '@src/http/rest/interceptor/rest-response.interceptor.js';
 
@@ -42,76 +55,134 @@ export class AuthController {
     private readonly emailVerificationService: EmailVerificationService,
     private readonly passwordResetService: PasswordResetService,
     private readonly refreshTokens: PrismaRefreshTokenStore,
+    private readonly refreshCookie: RefreshCookie,
   ) {}
 
   @Public()
+  @ApiCreatedResponse({ type: SignupResponseDto })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'password', 'name'],
+      properties: {
+        email: { type: 'string' },
+        password: { type: 'string' },
+        name: { type: 'string' },
+      },
+    },
+  })
   @Post('signup')
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(new RestResponseInterceptor(SignupResponseDto))
   async signup(
+    @Res({ passthrough: true }) res: Response,
     @Body() body: { email?: unknown; password?: unknown; name?: unknown } = {},
   ): Promise<SignupResponseDto> {
     try {
       const { user, tokens } = await this.accountService.signup(body);
-      return { user, ...tokens };
+      return { user, ...(await this.refreshCookie.attach(res, tokens)) };
     } catch (error) {
       throw toHttpError(error);
     }
   }
 
   @Public()
+  @ApiOkResponse({ type: AccessTokenResponseDto })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'password'],
+      properties: { email: { type: 'string' }, password: { type: 'string' } },
+    },
+  })
   @Post('login')
   @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(new RestResponseInterceptor(TokensResponseDto))
+  @UseInterceptors(new RestResponseInterceptor(AccessTokenResponseDto))
   async login(
+    @Res({ passthrough: true }) res: Response,
     @Body() body: { email?: unknown; password?: unknown } = {},
-  ): Promise<TokensResponseDto> {
+  ): Promise<AccessTokenResponseDto> {
     try {
-      return await this.accountService.login(body);
+      const tokens = await this.accountService.login(body);
+      return await this.refreshCookie.attach(res, tokens);
     } catch (error) {
       throw toHttpError(error);
     }
   }
 
-  /** Spends the refresh token for a new pair. A spent one revokes its whole sign-in (AUTH-11). */
+  /**
+   * Spends the cookie's refresh token for a new one, in the cookie again. A spent one revokes its
+   * whole sign-in (AUTH-11). The body is never read (COOK-03).
+   */
   @Public()
+  @ApiOkResponse({ type: AccessTokenResponseDto })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(new RestResponseInterceptor(TokensResponseDto))
+  @UseInterceptors(new RestResponseInterceptor(AccessTokenResponseDto))
   async refresh(
-    @Body() body: { refreshToken?: unknown } = {},
-  ): Promise<TokensResponseDto> {
-    if (typeof body.refreshToken !== 'string') {
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AccessTokenResponseDto> {
+    const token = this.refreshCookie.read(req);
+    if (token === undefined) {
+      this.refreshCookie.clear(res);
       throw new UnauthorizedException('Invalid refresh token');
     }
-    // `RefreshTokenError` is already a 401.
-    return this.tokenService.refresh(body.refreshToken);
+    try {
+      return await this.refreshCookie.attach(
+        res,
+        await this.tokenService.refresh(token),
+      );
+    } catch (error) {
+      // A spent, revoked or expired token: the browser drops it (COOK-05). `RefreshTokenError` is
+      // already a 401.
+      this.refreshCookie.clear(res);
+      throw error;
+    }
   }
 
   /**
    * Ends this device's sign-in only: its refresh-token family. Another user's token is left
    * alone, with the same 204 as an unknown one (RFC 7009 §2.2).
    */
+  @ApiNoContentResponse()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
     @CurrentUser() user: AuthUser,
-    @Body() body: { refreshToken?: unknown } = {},
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    if (typeof body.refreshToken !== 'string') {
+    const token = this.refreshCookie.read(req);
+    // This browser is signed out whatever the token was (COOK-04).
+    this.refreshCookie.clear(res);
+    if (token === undefined) {
       return;
     }
-    // The store keys a token by its SHA-256 (base64url), as `TokenService` does.
     const record = await this.refreshTokens.getRefreshToken(
-      createHash('sha256').update(body.refreshToken).digest('base64url'),
+      refreshTokenId(token),
     );
     if (record?.userId === user.id) {
-      await this.tokenService.revoke(body.refreshToken);
+      await this.tokenService.revoke(token);
     }
   }
 
   @Public()
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      required: ['emailVerified'],
+      properties: { emailVerified: { type: 'boolean', enum: [true] } },
+    },
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token'],
+      properties: { token: { type: 'string' } },
+    },
+  })
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
   async verifyEmail(
@@ -127,6 +198,7 @@ export class AuthController {
     return { emailVerified: true };
   }
 
+  @ApiAcceptedResponse()
   @Post('verify-email/resend')
   @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
@@ -140,6 +212,14 @@ export class AuthController {
 
   /** The same answer for every well-formed email, whether or not it has an account (PWD-01). */
   @Public()
+  @ApiAcceptedResponse()
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email'],
+      properties: { email: { type: 'string' } },
+    },
+  })
   @Post('password/forgot')
   @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
@@ -154,6 +234,14 @@ export class AuthController {
 
   /** The new password is checked before the token is touched, so a refused one keeps it usable. */
   @Public()
+  @ApiNoContentResponse()
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token', 'password'],
+      properties: { token: { type: 'string' }, password: { type: 'string' } },
+    },
+  })
   @Post('password/reset')
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPassword(
@@ -175,6 +263,18 @@ export class AuthController {
 
   /** Works only from the client that asked for the reset: it holds the transaction cookie. */
   @Public()
+  @ApiNoContentResponse()
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'code', 'password'],
+      properties: {
+        email: { type: 'string' },
+        code: { type: 'string' },
+        password: { type: 'string' },
+      },
+    },
+  })
   @Post('password/reset-code')
   @UseGuards(AccountThrottlerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)

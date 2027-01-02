@@ -19,6 +19,15 @@ import {
   UseFilters,
   UseInterceptors,
 } from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import type { StoredUpload } from '@nestjs/storage';
@@ -68,6 +77,7 @@ export class TrackController {
   ) {}
 
   /** One of the user's tracks (LIB-05). */
+  @ApiOkResponse({ type: TrackResponseDto })
   @Get(':id')
   @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
   async getTrack(
@@ -78,6 +88,9 @@ export class TrackController {
   }
 
   /** The signed-in user's tracks, newest first (LIB-01, LIB-02). */
+  @ApiOkResponse({ type: TrackListResponseDto })
+  @ApiQuery({ name: 'page', required: false, type: 'integer' })
+  @ApiQuery({ name: 'limit', required: false, type: 'integer' })
   @Get()
   @UseInterceptors(new RestResponseInterceptor(TrackListResponseDto))
   async listTracks(
@@ -99,6 +112,7 @@ export class TrackController {
   }
 
   /** A link that plays the track for 1 hour, with no token: for `<audio src>` (LINK-01). */
+  @ApiOkResponse({ type: MediaLinkResponseDto })
   @Get(':id/stream-url')
   @UseInterceptors(new RestResponseInterceptor(MediaLinkResponseDto))
   async streamUrl(
@@ -110,6 +124,7 @@ export class TrackController {
   }
 
   /** A link that downloads the track for 1 hour, with no token: for `<a href>` (LINK-04). */
+  @ApiOkResponse({ type: MediaLinkResponseDto })
   @Get(':id/download-url')
   @UseInterceptors(new RestResponseInterceptor(MediaLinkResponseDto))
   async downloadUrl(
@@ -120,6 +135,19 @@ export class TrackController {
     return this.mediaLinkSigner.sign(track.getId(), 'download');
   }
 
+  @ApiCreatedResponse({ type: TrackResponseDto })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['audio', 'title', 'artist'],
+      properties: {
+        audio: { type: 'string', format: 'binary' },
+        title: { type: 'string' },
+        artist: { type: 'string' },
+      },
+    },
+  })
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
@@ -179,6 +207,18 @@ export class TrackController {
    * Starts importing a YouTube video's audio: answers 202 with the track `importing` (IMP-01).
    * JSON body `{ url, title?, artist? }`.
    */
+  @ApiAcceptedResponse({ type: TrackResponseDto })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['url'],
+      properties: {
+        url: { type: 'string' },
+        title: { type: 'string' },
+        artist: { type: 'string' },
+      },
+    },
+  })
   @Post('import')
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(new RestResponseInterceptor(TrackResponseDto))
@@ -214,6 +254,7 @@ export class TrackController {
   }
 
   /** Deletes one of the user's tracks and its files (DEL-01). */
+  @ApiNoContentResponse()
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteTrack(

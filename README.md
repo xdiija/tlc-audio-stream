@@ -44,19 +44,20 @@ Toda rota exige `Authorization: Bearer <accessToken>`, exceto as de cadastro, lo
 
 | Rota | Corpo | Resposta |
 | --- | --- | --- |
-| `POST /auth/signup` | `email`, `password` (8 a 128), `name` (1 a 100) | `201` `{ user, accessToken, refreshToken, expiresIn }`; envia o e-mail de verificação. `409` se o e-mail já existe |
-| `POST /auth/login` | `email`, `password` | `200` `{ accessToken, refreshToken, expiresIn }`; `401` "Invalid email or password." |
-| `POST /auth/refresh` | `refreshToken` | `200` com um par novo; o token enviado é gasto. Reusar um token gasto derruba o login inteiro dele (`401`) |
-| `POST /auth/logout` | `refreshToken` | `204`; encerra só aquele aparelho |
+| `POST /auth/signup` | `email`, `password` (8 a 128), `name` (1 a 100) | `201` `{ user, accessToken, expiresIn }` e o cookie do refresh token; envia o e-mail de verificação. `409` se o e-mail já existe |
+| `POST /auth/login` | `email`, `password` | `200` `{ accessToken, expiresIn }` e o cookie do refresh token; `401` "Invalid email or password." |
+| `POST /auth/refresh` | (o cookie) | `200` `{ accessToken, expiresIn }` e um cookie novo; o token do cookie é gasto. Sem o cookie, `401`. Reusar um token gasto derruba o login inteiro dele (`401`) |
+| `POST /auth/logout` | (o cookie) | `204`; encerra só aquele aparelho |
 | `GET /me` | | `200` `{ id, email, name, emailVerified, createdAt }` |
 | `POST /auth/verify-email` | `token` (do link) | `200` `{ emailVerified: true }`; `400` se inválido, usado ou com mais de 24 h |
 | `POST /auth/verify-email/resend` | | `202`; `409` se já verificado |
 | `POST /auth/password/forgot` | `email` | `202` sempre igual; só contas existentes recebem o link e um código de 6 dígitos |
 | `POST /auth/password/reset` | `token` (do link), `password` | `204`; desloga todos os aparelhos |
 | `POST /auth/password/reset-code` | `email`, `code`, `password` | `204`; só funciona no cliente que pediu o reset (cookie `__Host-password_reset_tx`) |
-| `PUT /me/password` | `currentPassword`, `newPassword` | `200` com um par novo; desloga os outros aparelhos. `403` se a senha atual estiver errada |
+| `PUT /me/password` | `currentPassword`, `newPassword` | `200` `{ accessToken, expiresIn }` e um cookie novo; desloga os outros aparelhos. `403` se a senha atual estiver errada |
 | `DELETE /me` | `password` | `204`; apaga a conta, as faixas dela e os arquivos no storage. `403` se a senha estiver errada |
 
+- O refresh token nunca vem no corpo: ele fica no cookie `__Host-refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`), que o navegador manda sozinho com `credentials: 'include'`. Nenhum script da página consegue lê-lo.
 - O access token dura 15 minutos e continua valendo até expirar, mesmo depois de um logout ou troca de senha. O refresh token dura 30 dias, contando a rotação.
 - Os links dos e-mails apontam para o front (`FRONTEND_URL/verify-email?token=` e `FRONTEND_URL/reset-password?token=`), que deve fazer o POST com o token.
 - Limites: 100 requisições por minuto por IP (os links assinados contam; atrás de proxy, veja `TRUST_PROXY`), e 5 a cada 15 minutos por e-mail (ou usuário) e IP em login, esqueci a senha, reset por código e reenvio da verificação. Acima disso, `429`.
