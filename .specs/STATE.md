@@ -38,28 +38,31 @@ Features: `accounts` → `user-library` → `youtube-import`. Each has its own s
 - **Trade-off**: the app runs as one instance. Running two needs this decision superseded (a queue, or an owner per import).
 - **Scope**: `youtube-import` and any later background work.
 - **Status**: active
+### AD-009: a API fica em `apps/api` e o front em `apps/web` (feature `monorepo-apps`)
+
+Segunda etapa do AD-005. Workspaces Yarn `api` e `web` (`"workspaces": ["apps/*"]`), a raiz se chama `fakespotify` e só guarda o que os dois compartilham. `database/`, `.env` e `.env.example` ficam em `apps/api`; o `docker-compose.yml` lê as credenciais do MinIO de `apps/api/.env` (`env_file`). Os comandos continuam saindo da raiz.
 
 ## Testing
 
-> From `AGENTS.md`, `package.json`, `vitest.config.ts`, `vitest.config.e2e.ts` and the existing specs. Confirmed by the user with the audio-tracks tasks.
+> From `AGENTS.md`, `apps/api/package.json`, `apps/api/vitest.config.ts`, `apps/api/vitest.config.e2e.ts` and the existing specs. API commands run in `apps/api` (`yarn workspace api ...` from the root); front commands run from the root. Confirmed by the user with the audio-tracks tasks.
 
 | Code layer | Test type | Depth | Location | Command |
 | --- | --- | --- | --- | --- |
-| Entity / pure helper (e.g. `detectMp3`) | unit (Vitest) | every rule and edge case, 1:1 to criteria | next to the file, `*.spec.ts` | `yarn vitest run <file> --reporter=verbose` |
+| Entity / pure helper (e.g. `detectMp3`) | unit (Vitest) | every rule and edge case, 1:1 to criteria | next to the file, `*.spec.ts` | `yarn workspace api vitest run <file> --reporter=verbose` (file relative to `apps/api`) |
 | Controller | unit, with `MediaStorageService` and the services mocked (`vi.fn()`) | error mapping and clean-up branches | next to the file, `*.spec.ts` | same |
-| Route + DB + storage | e2e: `AppModule` with an `InMemoryDisk` override, on the shared dev DB | every route: happy, edge, error; `disk.keys()` after each rejection | `src/__test__/*.e2e-spec.ts` | `yarn vitest run --config ./vitest.config.e2e.ts --reporter=verbose` |
-| Store for `@nestjs/authentication` (`src/persistence/auth-store/`) | `authenticationStoreContract()` cases from `@nestjs/authentication/testing`, against the dev DB, each case a test named with the criterion it backs | every case of the store's contract, `concurrent: true` | `src/__test__/*.e2e-spec.ts` | the e2e command |
+| Route + DB + storage | e2e: `AppModule` with an `InMemoryDisk` override, on the shared dev DB | every route: happy, edge, error; `disk.keys()` after each rejection | `apps/api/src/__test__/*.e2e-spec.ts` | `yarn test:e2e --reporter=verbose` (root) |
+| Store for `@nestjs/authentication` (`apps/api/src/persistence/auth-store/`) | `authenticationStoreContract()` cases from `@nestjs/authentication/testing`, against the dev DB, each case a test named with the criterion it backs | every case of the store's contract, `concurrent: true` | `apps/api/src/__test__/*.e2e-spec.ts` | the e2e command |
 | Prisma schema / config | build gate, plus the e2e that reads `information_schema` | - | - | - |
 
-| Front pure rule (`web/src/**`: forms, cache, status, queue, messages) | unit (Vitest, `web/`) | every rule and edge case, 1:1 to criteria | next to the file, `*.test.ts` | `yarn workspace web test --reporter=verbose` |
+| Front pure rule (`apps/web/src/**`: forms, cache, status, queue, messages) | unit (Vitest, `apps/web/`) | every rule and edge case, 1:1 to criteria | next to the file, `*.test.ts` | `yarn workspace web test --reporter=verbose` |
 | Front screen and hook | component (Vitest + jsdom + Testing Library, API mocked with MSW) | each criterion's states: happy, empty, loading, every named error | next to the file, `*.test.tsx` | same |
-| Front in a real browser (cookie, cross-tab, player across routes, widths) | browser e2e (Playwright, Chromium) against the real API and the Vite dev server | the criteria jsdom cannot hold: real cookies, `navigator.locks`, `BroadcastChannel`, layout | `web/e2e/*.spec.ts` | `yarn workspace web e2e --reporter=list` |
+| Front in a real browser (cookie, cross-tab, player across routes, widths) | browser e2e (Playwright, Chromium) against the real API and the Vite dev server | the criteria jsdom cannot hold: real cookies, `navigator.locks`, `BroadcastChannel`, layout | `apps/web/e2e/*.spec.ts` | `yarn workspace web e2e --reporter=list` |
 
-Front tests are named `*.test.ts(x)`, and the root Vitest configs exclude `web/**`. Browser e2e needs `docker compose up -d` (Postgres, MinIO, Mailpit) and the migrations applied. Playwright starts the API and Vite itself.
+Front tests are named `*.test.ts(x)`; each app has its own Vitest config. Browser e2e needs `docker compose up -d` (Postgres, MinIO, Mailpit) and the migrations applied. Playwright starts the API and Vite itself.
 
 Before any e2e run: `docker compose up -d db` and `yarn prisma migrate deploy`. The e2e files share one database and run one at a time (`fileParallelism: false`).
 
-Fixtures in `test/fixtures/` are real files of their type (detection reads the bytes).
+Fixtures in `apps/api/test/fixtures/` are real files of their type (detection reads the bytes).
 
 ## Handoff
 
