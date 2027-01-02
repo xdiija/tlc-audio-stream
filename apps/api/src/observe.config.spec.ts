@@ -9,7 +9,7 @@ import fs from 'fs';
 
 describe('project name', () => {
   it('REN-01 package.json is named fakespotify', () => {
-    const pkg = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
+    const pkg = JSON.parse(fs.readFileSync('../../package.json', 'utf8'));
 
     expect(pkg.name).toBe('fakespotify');
   });

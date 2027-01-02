@@ -20,7 +20,6 @@ export default defineConfig({
       MAIL_FROM: 'fakeSpotify <no-reply@fakespotify.local>',
     },
     include: ['**/*.spec.ts'],
-    // The front-end (`web/`) has its own Vitest and Playwright.
-    exclude: ['**/node_modules/**', 'web/**'],
+    exclude: ['**/node_modules/**'],
   },
 });

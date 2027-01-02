@@ -21,7 +21,7 @@ describe('OpenAPI document (e2e)', () => {
     const app = module.createNestApplication();
     try {
       const committed = await readFile(
-        join(process.cwd(), 'web', 'src', 'api', 'openapi.json'),
+        join(process.cwd(), '..', '..', 'web', 'src', 'api', 'openapi.json'),
         'utf8',
       );
       expect(serializeOpenApiDocument(buildOpenApiDocument(app))).toBe(
@@ -35,7 +35,7 @@ describe('OpenAPI document (e2e)', () => {
   it('COOK-02 no response schema in the document has a refreshToken field', async () => {
     const committed = JSON.parse(
       await readFile(
-        join(process.cwd(), 'web', 'src', 'api', 'openapi.json'),
+        join(process.cwd(), '..', '..', 'web', 'src', 'api', 'openapi.json'),
         'utf8',
       ),
     ) as { components: { schemas: Record<string, { properties?: object }> } };

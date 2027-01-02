@@ -138,7 +138,7 @@ describe('createMailOptions', () => {
 
 describe('docker-compose.yml', () => {
   it('MAIL-02 runs Mailpit with SMTP on 1025 and the inbox on 8025', () => {
-    const compose = fs.readFileSync('./docker-compose.yml', 'utf8');
+    const compose = fs.readFileSync('../../docker-compose.yml', 'utf8');
     const service = compose
       .split(/\n  (?=\S)/)
       .find((block) => block.startsWith('mailpit:'));
