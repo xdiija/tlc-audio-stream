@@ -34,7 +34,7 @@ const DELEGATED = [
   'prisma',
 ];
 
-describe('Monorepo layout (AD-005, stage 2: monorepo-apps)', () => {
+describe('Monorepo layout (ADR 0001)', () => {
   it('monorepo-apps 1 the root is the private fakespotify package whose API commands run in the api workspace', async () => {
     const root = await read('package.json');
 
