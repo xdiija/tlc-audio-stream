@@ -509,7 +509,7 @@ describe('YouTube import (e2e)', () => {
         await Promise.all([startImport(a.api), startImport(a.api)])
       ).map((response) => response.status);
 
-      expect(statuses.sort()).toEqual([
+      expect(statuses.sort((x, y) => x - y)).toEqual([
         HttpStatus.ACCEPTED,
         HttpStatus.CONFLICT,
       ]);
