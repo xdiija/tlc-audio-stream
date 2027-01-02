@@ -1,6 +1,6 @@
 # Monorepo apps
 
-**Approved**: <written when the user approves>
+**Approved**: 2027-01-02 - user: "plano aprovado, pode começar"
 **Settled mid-build:** none
 **Review:** <written when the review is sent>
 **Fix pass:** <written when the fix pass is made>
