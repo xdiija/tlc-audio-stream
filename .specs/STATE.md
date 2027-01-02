@@ -21,6 +21,8 @@ Features: `accounts` → `user-library` → `youtube-import`. Each has its own s
 
 ### AD-005: o front entra no mesmo repositório, como monorepo em duas etapas
 
+> Promovido a ADR: `docs/adr/0001-monorepo-com-apps.md`.
+
 **Decided**: 2026-12-31. Q: "Estrutura: monorepo em duas etapas (agora um workspace `web/` ao lado da API, que continua na raiz; depois do merge do backend, um PR só de reorganização para `apps/api` + `apps/web`) ou repositório separado?" User: "monorepo em duas etapas".
 
 ### AD-006: o refresh token passa a viajar num cookie httpOnly
@@ -33,12 +35,16 @@ Features: `accounts` → `user-library` → `youtube-import`. Each has its own s
 
 ### AD-008: importações do YouTube rodam no processo do app, com uma instância só
 
+> Promovido a ADR: `docs/adr/0002-importacao-no-processo-com-uma-instancia.md`.
+
 **Decided**: 2026-12-31. Q: "Onde roda a importação depois do 202? [...]" User: "No próprio processo (Recommended) — Um serviço do app roda a importação em segundo plano. Ao subir, o app marca como interrupted o que ficou 'importando' (Q10). Não precisa de infra nova e os testes trocam o yt-dlp por um dublê. Limite: funciona com uma instância só do app, porque com duas, uma que reinicia marcaria como falhadas as importações da outra."
 - **Reason**: no new infrastructure; resuming an import was declined (`youtube-import` Q10).
 - **Trade-off**: the app runs as one instance. Running two needs this decision superseded (a queue, or an owner per import).
 - **Scope**: `youtube-import` and any later background work.
 - **Status**: active
 ### AD-009: a API fica em `apps/api` e o front em `apps/web` (feature `monorepo-apps`)
+
+> Promovido a ADR: `docs/adr/0001-monorepo-com-apps.md`.
 
 Segunda etapa do AD-005. Workspaces Yarn `api` e `web` (`"workspaces": ["apps/*"]`), a raiz se chama `fakespotify` e só guarda o que os dois compartilham. `database/`, `.env` e `.env.example` ficam em `apps/api`; o `docker-compose.yml` lê as credenciais do MinIO de `apps/api/.env` (`env_file`). Os comandos continuam saindo da raiz.
 

@@ -202,7 +202,7 @@ export class TrackRepository {
   }
 
   /**
-   * At start-up, fails every import still `importing` (no job of this process runs it: AD-008)
+   * At start-up, fails every import still `importing` (no job of this process runs it: ADR 0002)
    * as `interrupted`, and returns the keys they were writing to (STAT-06).
    */
   async failAllImporting(): Promise<string[]> {

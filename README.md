@@ -19,7 +19,7 @@ Troque o `JWT_SECRET` e o `MEDIA_LINK_SECRET` do `apps/api/.env` pela saída de 
 
 Em desenvolvimento, todo e-mail que a app envia cai no Mailpit: caixa de entrada em http://localhost:8025. Em produção, aponte `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM` para um servidor real (TLS obrigatório fora do localhost).
 
-A importação do YouTube roda o [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) e o `ffmpeg` no servidor, e o Node que roda a API serve de runtime de JavaScript para o `yt-dlp`. Sem eles no `PATH`, aponte `YT_DLP_PATH` e `FFMPEG_PATH` para os executáveis. Se algum não rodar, a app sobe mesmo assim, registra o erro no log e toda importação termina em `source_error`. A app roda numa instância só: ao subir, ela marca como `interrupted` as importações que estavam em andamento (AD-008).
+A importação do YouTube roda o [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) e o `ffmpeg` no servidor, e o Node que roda a API serve de runtime de JavaScript para o `yt-dlp`. Sem eles no `PATH`, aponte `YT_DLP_PATH` e `FFMPEG_PATH` para os executáveis. Se algum não rodar, a app sobe mesmo assim, registra o erro no log e toda importação termina em `source_error`. A app roda numa instância só: ao subir, ela marca como `interrupted` as importações que estavam em andamento (ADR 0002, `docs/adr/`).
 
 O Docker Hub não distribui mais as imagens do MinIO. `minio/minio:latest` e `minio/mc:latest` precisam já estar em cache na máquina.
 

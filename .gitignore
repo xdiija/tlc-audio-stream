@@ -64,3 +64,10 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 !.yarn/releases
 /.minio
 /uploads
+
+# PRDs e design docs vivem no Confluence (espaço DDS, fonte da verdade); rascunhos locais não são versionados
+.prd/
+.design/
+
+# Configurações pessoais do Claude Code
+.claude/settings.local.json

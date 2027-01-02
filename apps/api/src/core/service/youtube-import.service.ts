@@ -88,7 +88,7 @@ interface Job {
 
 /**
  * Imports the audio of a YouTube video as a track. The request is answered as soon as the track
- * is saved `importing`; the import runs in this process (AD-008) and ends it `ready` or `failed`.
+ * is saved `importing`; the import runs in this process (ADR 0002) and ends it `ready` or `failed`.
  * The database row is the truth: each write that ends an import is conditional on it still being
  * `importing`, so a delete that got there first wins.
  */
