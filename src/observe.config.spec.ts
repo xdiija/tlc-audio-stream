@@ -1,6 +1,9 @@
+import { InMemoryMailTransport, SmtpTransport } from '@nestjs/mail';
+import { AccountMailer } from '@src/mail/account.mailer.js';
 import {
   OBSERVE_REDACTED_KEYS,
   OBSERVE_SERVICE_ID,
+  skipObserveInstrumentation,
 } from '@src/observe.config.js';
 import fs from 'fs';
 
@@ -33,5 +36,32 @@ describe('project name', () => {
       /redaction:\s*\{\s*keys:\s*OBSERVE_REDACTED_KEYS\s*\}/,
     );
     expect(appModule).not.toMatch(/body:\s*true/);
+  });
+});
+
+describe('Observe instrumentation', () => {
+  it('leaves SmtpTransport unwrapped: its compiled private fields fail through the proxy', async () => {
+    const smtp = new SmtpTransport({ host: 'localhost', port: 1025 });
+    try {
+      expect(skipObserveInstrumentation(smtp)).toBe(true);
+    } finally {
+      await smtp.close();
+    }
+  });
+
+  it("still instruments the app's own providers and other transports", () => {
+    expect(
+      skipObserveInstrumentation(Object.create(AccountMailer.prototype)),
+    ).toBe(false);
+    expect(skipObserveInstrumentation(new InMemoryMailTransport())).toBe(false);
+    expect(skipObserveInstrumentation(undefined)).toBe(false);
+  });
+
+  it('ObserveModule is registered with the skip', () => {
+    const appModule = fs.readFileSync('./src/app.module.ts', 'utf8');
+
+    expect(appModule).toMatch(
+      /skipInstrumentation:\s*skipObserveInstrumentation/,
+    );
   });
 });

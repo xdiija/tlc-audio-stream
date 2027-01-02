@@ -19,7 +19,11 @@ import { TrackManagementService } from './core/service/track-management.service.
 import { YoutubeImportService } from './core/service/youtube-import.service.js';
 import { YoutubeSource } from './core/port/youtube-source.js';
 import { YtDlpYoutubeSource } from './youtube/yt-dlp-youtube.source.js';
-import { OBSERVE_REDACTED_KEYS, OBSERVE_SERVICE_ID } from './observe.config.js';
+import {
+  OBSERVE_REDACTED_KEYS,
+  OBSERVE_SERVICE_ID,
+  skipObserveInstrumentation,
+} from './observe.config.js';
 import { AuthController } from './http/rest/controller/auth.controller.js';
 import { MediaController } from './http/rest/controller/media.controller.js';
 import { MeController } from './http/rest/controller/me.controller.js';
@@ -38,7 +42,9 @@ import { AudioMetadataService } from './persistence/storage/audio-metadata.servi
 import { MediaStorageService } from './persistence/storage/media-storage.service.js';
 import { createStorageOptions } from './persistence/storage/storage.config.js';
 
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+export const { ObserveModule, ObserveInstrument } = createObserveModule({
+  skipInstrumentation: skipObserveInstrumentation,
+});
 
 @Module({
   imports: [
