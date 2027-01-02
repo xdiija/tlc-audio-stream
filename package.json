@@ -5,8 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "workspaces": [
-    "apps/*",
-    "web"
+    "apps/*"
   ],
   "scripts": {
     "build": "yarn workspace api build",

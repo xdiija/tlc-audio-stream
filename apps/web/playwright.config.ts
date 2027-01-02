@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** A file in the API's test/fixtures/, as an absolute path. */
 const fixture = (name: string) =>
-  fileURLToPath(new URL(`../apps/api/test/fixtures/${name}`, import.meta.url));
+  fileURLToPath(new URL(`../api/test/fixtures/${name}`, import.meta.url));
 
 // Browser e2e against the real API (port 3000, its .env, `docker compose up -d`) and Vite (5173).
 export default defineConfig({
@@ -17,7 +17,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      command: 'cd ../apps/api && yarn build && node dist/main.js',
+      command: 'cd ../api && yarn build && node dist/main.js',
       url: 'http://localhost:3000/me',
       // `/me` answers 401 without a token: the API is up.
       reuseExistingServer: true,

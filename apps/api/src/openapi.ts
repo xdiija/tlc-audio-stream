@@ -13,7 +13,6 @@ const target = join(
   import.meta.dirname,
   '..',
   '..',
-  '..',
   'web',
   'src',
   'api',

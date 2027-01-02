@@ -40,6 +40,7 @@ describe('Monorepo layout (AD-005, stage 2: monorepo-apps)', () => {
 
     expect(root.name).toBe('fakespotify');
     expect(root.private).toBe(true);
+    expect(root.workspaces).toEqual(['apps/*']);
     for (const script of DELEGATED) {
       expect(root.scripts[script], script).toBe(`yarn workspace api ${script}`);
     }
@@ -60,8 +61,37 @@ describe('Monorepo layout (AD-005, stage 2: monorepo-apps)', () => {
     // Prisma's own postinstall generates from the repository root, which has no schema.
     expect(api.scripts.postinstall).toBe('prisma generate');
     expect(api.prisma).toEqual({ schema: 'database/schema.prisma' });
-    expect(existsSync(join(ROOT, 'apps/api/database/schema.prisma'))).toBe(true);
+    expect(existsSync(join(ROOT, 'apps/api/database/schema.prisma'))).toBe(
+      true,
+    );
     expect(api.dependencies).toHaveProperty('@nestjs/core');
     expect(api.devDependencies).toHaveProperty('prisma');
+  });
+
+  it('monorepo-apps 6 apps/web is the web workspace, with dev on port 5173 and a static build', async () => {
+    const web = await read('apps/web/package.json');
+
+    expect(web.name).toBe('web');
+    expect(web.scripts.dev).toBe('vite --port 5173 --strictPort');
+    expect(web.scripts.build).toBe('vite build');
+  });
+
+  it('monorepo-apps 8 the root holds no file of either app', () => {
+    for (const path of [
+      'src',
+      'test',
+      'database',
+      'web',
+      'nest-cli.json',
+      'tsconfig.json',
+      'tsconfig.build.json',
+      'vitest.config.ts',
+      'vitest.config.e2e.ts',
+      '.oxlintrc.json',
+      '.env',
+      '.env.example',
+    ]) {
+      expect(existsSync(join(ROOT, path)), path).toBe(false);
+    }
   });
 });
